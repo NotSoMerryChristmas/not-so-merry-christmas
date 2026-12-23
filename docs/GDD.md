@@ -86,8 +86,8 @@ access to their controls and information screens. The match timer continues, and
 the Saboteur is unaffected.
 
 Guard-related penalties apply only in the 5-player mode. Repeated unavoidable
-penalty loops must be prevented. The prevention rules are TBD; this requirement
-must not be treated as already resolved.
+penalty loops must be prevented. Section 7 records provisional four-player
+prevention rules; implementation and verification are still required.
 
 ## 6. Victory conditions (confirmed)
 
@@ -102,23 +102,50 @@ must not be treated as already resolved.
 | Match duration | 10 minutes | Subject to playtesting |
 | Thief movement cooldown | 1 second | Proposed initial value; subject to playtesting |
 
-The 10-second lockdown is an established rule, not a provisional balancing value
-in this version. Other unspecified ranges, durations, and cooldown values are TBD.
+The 10-second lockdown is an established rule, not a provisional balancing value.
+Public implementation defaults are centralized in
+[`packages/shared/src/balance.ts`](../packages/shared/src/balance.ts); the server
+selects effective configuration. The four-player contract baseline uses door lock
+duration 5 seconds and cooldown 15 seconds. These and other configurable values
+remain subject to playtesting, not changes to confirmed mechanics.
+
+### Four-player provisional implementation defaults
+
+[CONTRACTS.md](CONTRACTS.md) defines exact DTOs, timing and validation rules.
+These defaults resolve the corresponding four-player questions:
+
+- One server-private authored 21x21 wall-heavy map; valid random spawn and three
+  distinct initial traps selected under the finite placement rules in CONTRACTS.md.
+- No wall occlusion inside the immediate 3x3 Thief view. Only local blocked or
+  walkable cells are shown; no remembered map or global coordinates.
+- External voice communication; no accounts, in-game chat or reconnect recovery.
+- Operator detects neighboring active traps directionally and temporarily disables
+  nearby traps with a cooldown. Disabling without a target is allowed and gives
+  no affected-count feedback.
+- Saboteur places traps and temporarily locks doors under server validation.
+  Initial placement reserves a trap-free route; later placements/locks must
+  preserve a trap-free route from the Thief to the gift.
+- A triggered trap is consumed. Lockdown does not stack or refresh; recovery
+  replaces the locked view with a fresh authorized view. This plus route safety
+  prevents unavoidable repeated penalty loops.
+- Deadline equality resolves to timeout; a gift reached before expiry still
+  wins immediately. A disconnected playing room is cancelled without declaring
+  a winner; cancellation is not a new victory condition.
+
+These defaults apply only to the four-player MVP and require affected-owner
+contract review before dependent implementation. Watcher and guards remain
+exclusive to the later five-player mode.
 
 ## 8. Unresolved design decisions (TBD)
 
-These are open questions, not additional approved mechanics or requirements.
+The four-player defaults above replace the previous open questions for that MVP.
+Remaining decisions are not additional approved mechanics or requirements.
 
 | Area | Decision still required |
 | --- | --- |
-| Maps and spawning | Exact map dimensions, map creation approach, and criteria for valid random starting locations |
-| Local visibility | Whether walls affect visibility of surrounding tiles |
-| Communication | Communication channels and how players communicate role information |
-| Operator | Detection range, directional feedback format, disable targeting/scope, duration, and cooldown |
-| Saboteur | Exact trap manipulation actions, trap behavior, door-lock duration, cooldowns, and how route-blocking restrictions are enforced |
+| Playtesting | Final balancing values and final gameplay map layout |
 | Watcher and guards | Alert range/format, distraction range, lure targeting, duration/cooldown, patrol behavior, catch conditions, and return-to-patrol rules |
-| Lockdown | Rules preventing unavoidable repeat penalties, handling overlapping triggers, and the exact blocked-screen presentation |
-| Timing | Resolution when gift arrival and timer expiry coincide |
+| Presentation | Final artwork/audio and visual styling of the blank lockdown screen |
 
 No technology stack, architecture, dependencies, or implementation plan is selected
 by this document.

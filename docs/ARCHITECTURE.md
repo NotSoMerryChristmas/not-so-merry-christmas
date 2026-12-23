@@ -56,7 +56,8 @@ penalties, or winners. UI feedback never substitutes for server validation.
 Do not duplicate authoritative gameplay logic across client and server.
 
 React owns interface presentation; Phaser owns scene presentation. Their exact
-integration and lifecycle remain TBD. Neither owns canonical game state. During
+adapter/lifecycle are defined in CONTRACTS.md and shared adapter.ts. Neither
+owns canonical game state. During
 lockdown the server must enforce action restrictions and restrict information
 under the reviewed contract; hiding the UI alone is insufficient.
 
@@ -68,8 +69,15 @@ component owners' review before dependent implementation.
 
 Apply projections to snapshots, deltas, acknowledgments, errors, broadcasts, and
 reconnect responses. A room code enables joining; it is not by itself proof of an
-existing player's identity or role. Identity, membership, abuse limits, and
-reconnect ownership require explicit contracts before implementation.
+existing player's identity or role. CONTRACTS.md defines connection-scoped identity,
+membership, request limits, strict errors, ordered events, and cancellation instead
+of reconnect recovery for the four-player MVP. The implementation is still absent.
+
+Shared exports only DTO/event/adapter types and public balance/rule defaults.
+The real gameplay asset, spawn candidates, traps and canonical state stay in
+server-only modules. MapDto may be sent only to Navigator/Saboteur. React owns
+the socket/store; Phaser receives full replacement views or null and has no
+transport. See CONTRACTS.md for exact ownership and lifecycle requirements.
 
 ## Verification direction
 
@@ -81,11 +89,9 @@ See README.md for exact commands. No application build/dev commands exist yet.
 
 ## Technical decisions remaining (TBD)
 
-- Runtime validation approach, final event names, schemas, and type conventions.
-- Session identity, room-code policy, authorization, and event-abuse limits.
-- Room/start authority, role-assignment timing, and reconnect policies.
-- Server scheduling/time representation, delivery/order/duplicate handling, and resynchronization.
-- React/Phaser integration and local client state organization.
+- Runtime validator implementation in #2 (planned Zod); no validation dependency is added by the contract foundation.
+- Concrete server-private map layout and mechanics implementation under the reviewed contracts.
+- Client store/component organization within the reviewed React/Phaser adapter boundary.
 - Hosting, deployment, persistence needs, and future application-specific CI checks.
 
 These are decision areas, not commitments to additional systems. Resolve only

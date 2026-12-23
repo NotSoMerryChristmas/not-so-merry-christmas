@@ -1,0 +1,15 @@
+export type ErrorCode =
+  | 'INVALID_REQUEST'
+  | 'NOT_IN_ROOM'
+  | 'ALREADY_IN_ROOM'
+  | 'ROOM_UNAVAILABLE'
+  | 'ROOM_FULL'
+  | 'NOT_HOST'
+  | 'WRONG_PHASE'
+  | 'FORBIDDEN'
+  | 'COOLDOWN'
+  | 'LOCKDOWN'
+  | 'ACTION_REJECTED'
+  | 'RATE_LIMITED'
+  | 'STALE_REQUEST'
+  | 'INTERNAL_ERROR';
