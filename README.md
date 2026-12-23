@@ -61,7 +61,9 @@ React, Phaser, and Socket.IO applications belong to Issues #2, #3, and #4.
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
 TypeScript project references build shared declarations first; package root
 directories and ESLint import restrictions prevent crossing application internals.
-Shared must not depend on either application. There are no gameplay contracts yet.
+Shared must not depend on either application. The shared gameplay contract baseline
+is defined in `packages/shared/src` and [CONTRACTS.md](docs/CONTRACTS.md);
+runtime gameplay implementation has not started.
 
 CI runs the same four checks for pull requests and pushes to `main` in one
 standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
