@@ -13,7 +13,7 @@ validation, permitted information, success/failure effects, and verification.
 Define exact types, event names, payloads, ordering, compatibility, and
 resynchronization only after the corresponding decisions are made.
 
-Shared TypeScript contracts belong in the planned `packages/shared` boundary.
+Shared TypeScript contracts belong in the `packages/shared` boundary.
 Server-private canonical state is not a wire contract. Runtime validation
 strategy remains TBD; TypeScript alone does not validate untrusted input.
 
@@ -76,5 +76,5 @@ For implemented contracts verify valid requests, malformed/missing/boundary
 values, wrong identity/room/role, wrong phase, cooldown/lockdown violations, and
 absence of unauthorized information in successes and failures. Rejection must
 not mutate authoritative state incorrectly. Check affected producers/consumers
-and reconnect behavior when defined. Exact commands follow scaffolding; none
-exist yet.
+and reconnect behavior when defined. See [README.md](../README.md) for the current
+tooling check commands; gameplay and protocol tests do not exist yet.

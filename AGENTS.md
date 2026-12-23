@@ -20,7 +20,8 @@ requirements. Seek clarification before work dependent on a blocking ambiguity.
 
 Use TypeScript, React, Vite, Phaser, Node.js, Socket.IO, Vitest, and GitHub Actions.
 No additional dependencies or technology replacements without an established
-decision. Versions, package manager, scripts, configuration, and CI are TBD.
+decision. Use Node.js 24 LTS and pnpm 10.34.10; exact tooling versions are pinned
+in package.json and pnpm-lock.yaml. See README.md for installation and checks.
 
 ## Contract-first development
 
@@ -33,7 +34,7 @@ document migration needs. Do not invent final events, payloads, or gameplay rule
 
 ## Repository structure and component boundaries
 
-Planned monorepo directories are not scaffolded yet:
+Minimal workspace scaffolds exist; application implementation has not started:
 
 - `packages/client`: React interfaces, Phaser presentation, and action requests.
 - `packages/server`: Node.js/Socket.IO, canonical state, validation, gameplay rules, and projections.
@@ -65,8 +66,10 @@ abuse controls, and reconnect contracts before implementing those paths.
 
 ## Testing and verification
 
-Use Vitest once scaffolding establishes executable checks. No test/build/lint
-commands exist yet; add exact commands when created. Do not invent commands or
+From the repository root use pnpm 10.34.10: `pnpm typecheck`, `pnpm test`,
+`pnpm lint`, and `pnpm format:check`. README.md documents the equivalent npx
+commands when pnpm is not globally installed. Vitest provides `pnpm test:watch`
+for local feedback. No application build/dev commands exist yet. Do not invent
 results. Report actual results, skipped checks, and environment limitations.
 
 Test normal, boundary, and failure paths. Relevant multiplayer coverage includes
