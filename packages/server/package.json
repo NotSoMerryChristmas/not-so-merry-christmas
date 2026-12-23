@@ -1,0 +1,14 @@
+{
+  "name": "@nsmc/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@nsmc/shared": "workspace:*"
+  }
+}

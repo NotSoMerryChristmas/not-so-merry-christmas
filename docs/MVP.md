@@ -2,7 +2,8 @@
 
 Status: Planning. This document defines scope, not implementation authorization.
 Gameplay follows [GDD v0.1](GDD.md); technical boundaries follow
-[ARCHITECTURE.md](ARCHITECTURE.md). No application or scaffolding exists yet.
+[ARCHITECTURE.md](ARCHITECTURE.md). Minimal tooling/workspace scaffolds exist;
+application implementation has not started.
 
 ## v0.1 — Core Prototype
 

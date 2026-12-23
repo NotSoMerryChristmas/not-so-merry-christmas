@@ -1,6 +1,7 @@
 # Architecture
 
-Status: Approved engineering direction; no implementation or scaffolding yet.
+Status: Approved engineering direction with minimal tooling/workspace scaffolds;
+application and gameplay implementation have not started.
 [GDD.md](GDD.md) remains the gameplay authority. Its statement that it selects no
 technology applies to that document; technical decisions are recorded here
 without changing the GDD.
@@ -18,10 +19,11 @@ without changing the GDD.
 | Vitest | Automated tests |
 | GitHub Actions | Future CI checks |
 
-Versions, package manager, scripts, and configuration are TBD. No additional
-dependency or installation is authorized by this document.
+Node.js 24 LTS and pnpm 10.34.10 are established. Exact development-tool versions
+are pinned in package.json and pnpm-lock.yaml; installation/check commands are in
+[README.md](../README.md). No additional dependency is authorized by this document.
 
-## Planned monorepo
+## Monorepo boundaries
 
 ```text
 packages/
@@ -33,7 +35,7 @@ docs/        Design, scope, architecture, contracts, roadmap
   skills/    Repository-local guidance
 ```
 
-Package directories above are planned only, not scaffolded. Keep a simple monorepo;
+Package directories contain minimal scaffolds, not applications. Keep a simple monorepo;
 do not introduce microservices or speculative layers.
 
 Client and server depend on shared contracts, not each other's internals. Shared
@@ -73,19 +75,18 @@ reconnect ownership require explicit contracts before implementation.
 
 Future tests cover server gameplay rules, contract compatibility, runtime input
 rejection, information exposure, and relevant presentation behavior. Add transport
-and reconnect integration checks when implemented. GitHub Actions will run
-established checks after scaffolding defines them. No CI workflow or executable
-test/build/lint commands exist yet.
+and reconnect integration checks when implemented. The minimal GitHub Actions
+workflow runs typecheck, Vitest, ESLint, and Prettier checks on PRs and main pushes.
+See README.md for exact commands. No application build/dev commands exist yet.
 
 ## Technical decisions remaining (TBD)
 
-- Tool/runtime versions, package manager, workspace setup, and exact scripts.
 - Runtime validation approach, final event names, schemas, and type conventions.
 - Session identity, room-code policy, authorization, and event-abuse limits.
 - Room/start authority, role-assignment timing, and reconnect policies.
 - Server scheduling/time representation, delivery/order/duplicate handling, and resynchronization.
 - React/Phaser integration and local client state organization.
-- Hosting, deployment, persistence needs, and CI details.
+- Hosting, deployment, persistence needs, and future application-specific CI checks.
 
 These are decision areas, not commitments to additional systems. Resolve only
 what authorized work needs while preserving simple boundaries.
