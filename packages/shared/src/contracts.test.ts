@@ -5,6 +5,7 @@ import {
   type ActionAck,
   type ActionRequest,
   type Acknowledge,
+  type ActiveMatchState,
   type ClientToServerEvents,
   type LockedMatchState,
   type LocalCell,
@@ -18,8 +19,73 @@ import {
   type RenderView,
   type Role,
   type ServerToClientEvents,
+  type SaboteurView,
   type ThiefView,
 } from './index.js';
+
+type ActiveFor<R extends Role> = Extract<ActiveMatchState, { role: R }>;
+type ActiveKeys = 'matchId' | 'phase' | 'remainingMs' | 'role' | 'view';
+type Envelope<R extends Role> = {
+  readonly matchId: string;
+  readonly phase: 'playing';
+  readonly remainingMs: number;
+  readonly role: R;
+};
+
+describe('every active role envelope', () => {
+  test('thief has only its exact envelope and thief view', () => {
+    expectTypeOf<keyof ActiveFor<'thief'>>().toEqualTypeOf<ActiveKeys>();
+    expectTypeOf<Omit<ActiveFor<'thief'>, 'view'>>().toEqualTypeOf<
+      Envelope<'thief'>
+    >();
+    expectTypeOf<ActiveFor<'thief'>['view']>().toEqualTypeOf<ThiefView>();
+    expectTypeOf<
+      Omit<ActiveFor<'thief'>, 'view'> & { view: NavigatorView }
+    >().not.toExtend<ActiveMatchState>();
+  });
+  test('navigator has only its exact envelope and navigator view', () => {
+    expectTypeOf<keyof ActiveFor<'navigator'>>().toEqualTypeOf<ActiveKeys>();
+    expectTypeOf<Omit<ActiveFor<'navigator'>, 'view'>>().toEqualTypeOf<
+      Envelope<'navigator'>
+    >();
+    expectTypeOf<
+      ActiveFor<'navigator'>['view']
+    >().toEqualTypeOf<NavigatorView>();
+    expectTypeOf<
+      Omit<ActiveFor<'navigator'>, 'view'> & { view: ThiefView }
+    >().not.toExtend<ActiveMatchState>();
+  });
+  test('operator has only its exact envelope and operator view', () => {
+    expectTypeOf<keyof ActiveFor<'operator'>>().toEqualTypeOf<ActiveKeys>();
+    expectTypeOf<Omit<ActiveFor<'operator'>, 'view'>>().toEqualTypeOf<
+      Envelope<'operator'>
+    >();
+    expectTypeOf<ActiveFor<'operator'>['view']>().toEqualTypeOf<OperatorView>();
+    expectTypeOf<
+      Omit<ActiveFor<'operator'>, 'view'> & { view: SaboteurView }
+    >().not.toExtend<ActiveMatchState>();
+  });
+  test('saboteur has only its exact envelope and saboteur view', () => {
+    expectTypeOf<keyof ActiveFor<'saboteur'>>().toEqualTypeOf<ActiveKeys>();
+    expectTypeOf<Omit<ActiveFor<'saboteur'>, 'view'>>().toEqualTypeOf<
+      Envelope<'saboteur'>
+    >();
+    expectTypeOf<ActiveFor<'saboteur'>['view']>().toEqualTypeOf<SaboteurView>();
+    expectTypeOf<keyof SaboteurView>().toEqualTypeOf<
+      | 'kind'
+      | 'map'
+      | 'gift'
+      | 'thiefPosition'
+      | 'traps'
+      | 'doors'
+      | 'trapPlacementCooldownMs'
+      | 'doorLockCooldownMs'
+    >();
+    expectTypeOf<
+      Omit<ActiveFor<'saboteur'>, 'view'> & { view: OperatorView }
+    >().not.toExtend<ActiveMatchState>();
+  });
+});
 
 describe('public defaults', () => {
   test('keeps the confirmed lockdown and corrected door timing', () => {
