@@ -11,8 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "format:check": "prettier \"**/*.{js,ts,json,yaml,yml}\" README.md --check",
-    "format": "prettier \"**/*.{js,ts,json,yaml,yml}\" README.md --write"
+    "format:check": "prettier \"**/*.{js,ts,tsx,json,yaml,yml}\" README.md --check",
+    "format": "prettier \"**/*.{js,ts,tsx,json,yaml,yml}\" README.md --write"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

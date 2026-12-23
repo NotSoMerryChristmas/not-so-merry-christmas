@@ -15,9 +15,12 @@ const forbid = (...patterns) => [
 export default tseslint.config(
   { ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**'] },
   js.configs.recommended,
-  tseslint.configs.recommended,
   {
-    files: ['packages/client/**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
+    extends: tseslint.configs.recommended,
+  },
+  {
+    files: ['packages/client/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': forbid([
         '@nsmc/server',
@@ -27,7 +30,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/server/**/*.ts'],
+    files: ['packages/server/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': forbid([
         '@nsmc/client',
@@ -37,7 +40,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/shared/**/*.ts'],
+    files: ['packages/shared/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': forbid([
         '@nsmc/client',
