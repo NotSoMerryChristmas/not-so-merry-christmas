@@ -2,16 +2,19 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import dynamicImportBoundaries from './tooling/package-boundaries.js';
 
-const forbid = (...patterns) => [
-  'error',
-  {
-    patterns: patterns.map((group) => ({
-      group,
-      message:
-        'Use the shared package boundary; do not import another application.',
-    })),
-  },
-];
+const forbid = (...patterns) => ({
+  'no-restricted-imports': [
+    'error',
+    {
+      patterns: patterns.map((group) => ({
+        group,
+        message:
+          'Use the shared package boundary; do not import another application.',
+      })),
+    },
+  ],
+  'no-restricted-modules': ['error', { patterns: patterns.flat() }],
+});
 
 export default tseslint.config(
   { ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**'] },
@@ -31,36 +34,22 @@ export default tseslint.config(
     rules: { 'workspace/dynamic-import-boundaries': 'error' },
   },
   {
-    files: ['packages/client/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': forbid([
-        '@nsmc/server',
-        '@nsmc/server/**',
-        '**/server/**',
-      ]),
-    },
+    files: ['packages/client/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    rules: forbid(['@nsmc/server', '@nsmc/server/**', '**/server/**']),
   },
   {
-    files: ['packages/server/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': forbid([
-        '@nsmc/client',
-        '@nsmc/client/**',
-        '**/client/**',
-      ]),
-    },
+    files: ['packages/server/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    rules: forbid(['@nsmc/client', '@nsmc/client/**', '**/client/**']),
   },
   {
-    files: ['packages/shared/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': forbid([
-        '@nsmc/client',
-        '@nsmc/client/**',
-        '**/client/**',
-        '@nsmc/server',
-        '@nsmc/server/**',
-        '**/server/**',
-      ]),
-    },
+    files: ['packages/shared/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    rules: forbid([
+      '@nsmc/client',
+      '@nsmc/client/**',
+      '**/client/**',
+      '@nsmc/server',
+      '@nsmc/server/**',
+      '**/server/**',
+    ]),
   },
 );

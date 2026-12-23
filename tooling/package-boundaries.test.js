@@ -61,6 +61,30 @@ describe('dynamic package boundaries', () => {
     ['client', "void import('./%2e%2e/%2e%2e/server/src/index.js');"],
     ['client', "void import('@nsmc/shared/%2e%2e/server/src/index.js');"],
     ['client', "void import('./invalid%escape.js');"],
+    [
+      'client',
+      "const target = '@nsmc/shared'; target = '@nsmc/server'; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; function change() { target = '@nsmc/server'; } void change; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; [target] = ['@nsmc/server']; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; target += '/unsafe'; void import(target);",
+    ],
+    [
+      'client',
+      "const original = '@nsmc/shared'; const target = original; original = '@nsmc/server'; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; void import(target); target = '@nsmc/server';",
+    ],
   ])('rejects %s: %s', async (owner, code) => {
     const [result] = await eslint.lintText(code, {
       filePath: `packages/${owner}/src/boundary-fixture.tsx`,
@@ -87,6 +111,18 @@ describe('dynamic package boundaries', () => {
     ['client', "import '@nsmc/shared';"],
     ['client', "import './local.js';"],
     ['client', "const target = './local.js'; void import(target as string);"],
+    [
+      'client',
+      "const original = '@nsmc/shared'; const target = original; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; function inspect() { return target; } void inspect; void import(target);",
+    ],
+    [
+      'client',
+      "const target = '@nsmc/shared'; function change() { let target = '@nsmc/server'; const original = target; target = '@nsmc/client'; return original + target; } void change; void import(target);",
+    ],
     [
       'client',
       "const name = 'server'; { const name = 'shared'; void import('@nsmc/' + name); } void name;",
@@ -119,5 +155,81 @@ describe('dynamic package boundaries', () => {
         (message) => message.ruleId === 'no-restricted-imports',
       ),
     ).toBe(true);
+  });
+});
+
+const extensions = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'];
+const deniedImports = [
+  ['client', '@nsmc/server'],
+  ['server', '@nsmc/client'],
+  ['shared', '@nsmc/client'],
+  ['shared', '@nsmc/server'],
+];
+
+describe('static package boundaries across supported extensions', () => {
+  test.each(
+    extensions.flatMap((extension) =>
+      ['client', 'server', 'shared'].map((owner) => [owner, extension]),
+    ),
+  )(
+    'configures import and require boundaries for %s .%s',
+    async (owner, extension) => {
+      const config = await eslint.calculateConfigForFile(
+        `packages/${owner}/src/boundary-fixture.${extension}`,
+      );
+      expect(config.rules['no-restricted-imports'][0]).toBe(2);
+      expect(config.rules['no-restricted-modules'][0]).toBe(2);
+    },
+  );
+
+  // .cjs keeps CommonJS parsing; do not enable invalid ESM syntax just for tests.
+  test.each(
+    extensions
+      .filter((extension) => extension !== 'cjs')
+      .flatMap((extension) =>
+        deniedImports.map(([owner, target]) => [owner, extension, target]),
+      ),
+  )('rejects %s .%s static import of %s', async (owner, extension, target) => {
+    const [result] = await eslint.lintText(`import '${target}';`, {
+      filePath: `packages/${owner}/src/boundary-fixture.${extension}`,
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.some(
+        (message) => message.ruleId === 'no-restricted-imports',
+      ),
+    ).toBe(true);
+  });
+
+  test.each(
+    extensions.flatMap((extension) =>
+      deniedImports.map(([owner, target]) => [owner, extension, target]),
+    ),
+  )('rejects %s .%s require of %s', async (owner, extension, target) => {
+    const [result] = await eslint.lintText(
+      `const dependency = require('${target}'); void dependency;`,
+      { filePath: `packages/${owner}/src/boundary-fixture.${extension}` },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.some(
+        (message) => message.ruleId === 'no-restricted-modules',
+      ),
+    ).toBe(true);
+  });
+
+  test.each(
+    extensions.flatMap((extension) =>
+      ['client', 'server', 'shared'].map((owner) => [owner, extension]),
+    ),
+  )('allows %s .%s shared/local dependencies', async (owner, extension) => {
+    const code =
+      extension === 'cjs'
+        ? "const dependency = require('@nsmc/shared'); void dependency; require('./local.js');"
+        : "import '@nsmc/shared'; import './local.js';";
+    const [result] = await eslint.lintText(code, {
+      filePath: `packages/${owner}/src/boundary-fixture.${extension}`,
+    });
+    expect(result.messages).toEqual([]);
   });
 });

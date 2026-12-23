@@ -49,7 +49,10 @@ function staticString(node, sourceCode, seen = new Set()) {
       if (
         variable.defs.length !== 1 ||
         definition.parent?.kind !== 'const' ||
-        definition.node.id.type !== 'Identifier'
+        definition.node.id.type !== 'Identifier' ||
+        variable.references.some(
+          (reference) => reference.isWrite() && !reference.init,
+        )
       )
         return undefined;
       return staticString(definition.node.init, sourceCode, visited);
