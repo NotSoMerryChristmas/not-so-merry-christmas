@@ -1,0 +1,157 @@
+import { describe, expect, expectTypeOf, test } from 'vitest';
+import {
+  DEFAULT_BALANCE,
+  FOUR_PLAYER_RULES,
+  type ActionAck,
+  type ActionRequest,
+  type Acknowledge,
+  type ClientToServerEvents,
+  type LockedMatchState,
+  type LocalCell,
+  type MapDto,
+  type MatchFinished,
+  type MatchState,
+  type MoveRequest,
+  type NavigatorView,
+  type OperatorView,
+  type PhaserAdapter,
+  type RenderView,
+  type Role,
+  type ServerToClientEvents,
+  type ThiefView,
+} from './index.js';
+
+describe('public defaults', () => {
+  test('keeps the confirmed lockdown and corrected door timing', () => {
+    expect(FOUR_PLAYER_RULES.capacity).toBe(4);
+    expect(FOUR_PLAYER_RULES.lockdownDurationMs).toBe(10_000);
+    expect(DEFAULT_BALANCE.doorLockDurationMs).toBe(5_000);
+    expect(DEFAULT_BALANCE.doorLockCooldownMs).toBe(15_000);
+    expect(DEFAULT_BALANCE.doorLockCooldownMs).toBeGreaterThan(
+      DEFAULT_BALANCE.doorLockDurationMs,
+    );
+  });
+
+  test('provides immutable finite positive settings and a valid trap budget', () => {
+    expect(Object.isFrozen(DEFAULT_BALANCE)).toBe(true);
+    for (const value of Object.values(DEFAULT_BALANCE)) {
+      expect(Number.isSafeInteger(value)).toBe(true);
+      expect(value).toBeGreaterThan(0);
+    }
+    expect(DEFAULT_BALANCE.initialTrapCount).toBeLessThanOrEqual(
+      DEFAULT_BALANCE.maxTraps,
+    );
+  });
+});
+
+describe('compile-time wire boundaries', () => {
+  test('correlates each role with its view and keeps locked state separate', () => {
+    expectTypeOf<
+      Extract<MatchState, { role: 'saboteur' }>['view']['kind']
+    >().toEqualTypeOf<'saboteur'>();
+    expectTypeOf<keyof LockedMatchState>().toEqualTypeOf<
+      'matchId' | 'phase' | 'role' | 'view'
+    >();
+    expectTypeOf<keyof LockedMatchState['view']>().toEqualTypeOf<'kind'>();
+    expectTypeOf<keyof ThiefView>().toEqualTypeOf<
+      'kind' | 'cells' | 'moveCooldownMs'
+    >();
+    expectTypeOf<keyof NavigatorView>().toEqualTypeOf<
+      'kind' | 'map' | 'gift'
+    >();
+    expectTypeOf<keyof OperatorView>().toEqualTypeOf<
+      'kind' | 'trapDirections' | 'abilityCooldownMs'
+    >();
+    expectTypeOf<LockedMatchState['role']>().toEqualTypeOf<
+      'thief' | 'navigator' | 'operator'
+    >();
+  });
+
+  test('does not accept client-owned positions or contradictory outcomes', () => {
+    const valid: MoveRequest = { requestId: 1, direction: 'north' };
+    expect(valid.direction).toBe('north');
+    expectTypeOf<keyof MoveRequest>().toEqualTypeOf<
+      'requestId' | 'direction'
+    >();
+    expectTypeOf<
+      Extract<MatchFinished, { winner: 'heist' }>['reason']
+    >().toEqualTypeOf<'gift_reached'>();
+    expectTypeOf<
+      Extract<MatchFinished, { winner: 'saboteur' }>['reason']
+    >().toEqualTypeOf<'time_expired'>();
+    expectTypeOf<Extract<ActionAck, { ok: true }>>().toEqualTypeOf<{
+      readonly ok: true;
+      readonly requestId: number;
+    }>();
+    expectTypeOf<keyof Extract<ActionAck, { ok: false }>>().toEqualTypeOf<
+      'ok' | 'requestId' | 'code'
+    >();
+  });
+
+  test('defines only four-player roles and the exact transport event surface', () => {
+    expectTypeOf<Role>().toEqualTypeOf<
+      'thief' | 'navigator' | 'operator' | 'saboteur'
+    >();
+    expectTypeOf<keyof ClientToServerEvents>().toEqualTypeOf<
+      | 'room:create'
+      | 'room:join'
+      | 'room:leave'
+      | 'match:start'
+      | 'thief:move'
+      | 'operator:disable'
+      | 'saboteur:place-trap'
+      | 'saboteur:lock-door'
+    >();
+    expectTypeOf<keyof ServerToClientEvents>().toEqualTypeOf<
+      | 'room:joined'
+      | 'lobby:state'
+      | 'match:state'
+      | 'match:finished'
+      | 'room:closed'
+    >();
+    expectTypeOf<
+      Parameters<PhaserAdapter['setView']>[0]
+    >().toEqualTypeOf<RenderView | null>();
+  });
+
+  test('binds event requests and callbacks without authoritative state fields', () => {
+    expectTypeOf<
+      Parameters<ClientToServerEvents['thief:move']>
+    >().toEqualTypeOf<[request: MoveRequest, ack: Acknowledge]>();
+    expectTypeOf<
+      Parameters<ClientToServerEvents['operator:disable']>
+    >().toEqualTypeOf<[request: ActionRequest, ack: Acknowledge]>();
+    expectTypeOf<
+      Parameters<ServerToClientEvents['match:state']>
+    >().toEqualTypeOf<[payload: MatchState]>();
+    expectTypeOf<keyof LocalCell>().toEqualTypeOf<'dx' | 'dy' | 'terrain'>();
+    expectTypeOf<{
+      requestId: number;
+      direction: 'diagonal';
+    }>().not.toExtend<MoveRequest>();
+    expectTypeOf<{
+      matchId: string;
+      winner: 'heist';
+      reason: 'time_expired';
+    }>().not.toExtend<MatchFinished>();
+  });
+});
+
+test('represents a static authorized map without private runtime fields', () => {
+  // Synthetic DTO fixture, not the gameplay map or a server projector.
+  const map: MapDto = {
+    width: 2,
+    height: 2,
+    tiles: [
+      ['wall', 'wall'],
+      ['floor', 'door'],
+    ],
+    doors: [{ id: 'fixture-door', x: 1, y: 1 }],
+  };
+  expectTypeOf<keyof MapDto>().toEqualTypeOf<
+    'width' | 'height' | 'tiles' | 'doors'
+  >();
+  const encoded = JSON.parse(JSON.stringify(map)) as MapDto;
+  expect(encoded.tiles[1]?.[1]).toBe('door');
+  expect(encoded.doors[0]).toEqual({ id: 'fixture-door', x: 1, y: 1 });
+});

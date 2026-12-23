@@ -1,0 +1,35 @@
+/** Public provisional defaults. Only the server selects effective match values. */
+export interface GameplayBalance {
+  readonly matchDurationMs: number;
+  readonly movementCooldownMs: number;
+  readonly operatorDisableDurationMs: number;
+  readonly operatorDisableCooldownMs: number;
+  readonly operatorRangeTiles: number;
+  readonly trapPlacementCooldownMs: number;
+  readonly doorLockDurationMs: number;
+  readonly doorLockCooldownMs: number;
+  readonly initialTrapCount: number;
+  readonly maxTraps: number;
+}
+export const DEFAULT_BALANCE: Readonly<GameplayBalance> = Object.freeze({
+  matchDurationMs: 600_000,
+  movementCooldownMs: 1_000,
+  operatorDisableDurationMs: 5_000,
+  operatorDisableCooldownMs: 10_000,
+  operatorRangeTiles: 1,
+  trapPlacementCooldownMs: 10_000,
+  doorLockDurationMs: 5_000,
+  doorLockCooldownMs: 15_000,
+  initialTrapCount: 3,
+  maxTraps: 3,
+});
+/** Confirmed mechanics/protocol constraints, not balancing knobs. */
+export const FOUR_PLAYER_RULES = Object.freeze({
+  capacity: 4,
+  lockdownDurationMs: 10_000,
+  snapshotIntervalMs: 100,
+  roomCodeLength: 6,
+  displayNameMaxLength: 24,
+  requestsPerSecond: 20,
+  maxPayloadBytes: 16_384,
+});
