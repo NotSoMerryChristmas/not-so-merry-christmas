@@ -13,7 +13,6 @@ const forbid = (...patterns) => ({
       })),
     },
   ],
-  'no-restricted-modules': ['error', { patterns: patterns.flat() }],
 });
 
 export default tseslint.config(

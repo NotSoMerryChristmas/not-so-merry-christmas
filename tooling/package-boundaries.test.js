@@ -158,6 +158,123 @@ describe('dynamic package boundaries', () => {
   });
 });
 
+describe('satisfies expressions', () => {
+  test.each(['@nsmc/shared', './local.js', 'react', 'phaser'])(
+    'allows literal and const targets for %s',
+    async (target) => {
+      for (const code of [
+        `void import('${target}' satisfies string);`,
+        `const target = '${target}' satisfies string; void import(target);`,
+      ]) {
+        const [result] = await eslint.lintText(code, {
+          filePath: 'packages/client/src/satisfies-fixture.tsx',
+        });
+        expect(result.messages).toEqual([]);
+      }
+    },
+  );
+  test.each(['@nsmc/server', '../../server/src/index.js'])(
+    'rejects literal and const targets for %s',
+    async (target) => {
+      for (const code of [
+        `void import('${target}' satisfies string);`,
+        `const target = '${target}' satisfies string; void import(target);`,
+      ]) {
+        const [result] = await eslint.lintText(code, {
+          filePath: 'packages/client/src/satisfies-fixture.tsx',
+        });
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+          result.messages.some(
+            (message) =>
+              message.ruleId === ruleId && message.messageId === 'boundary',
+          ),
+        ).toBe(true);
+      }
+    },
+  );
+});
+
+describe('real versus shadowed CommonJS require', () => {
+  test.each([
+    ['client', "const target = '@nsmc/server'; void require(target);"],
+    ['server', "const target = '@nsmc/client'; void require(target);"],
+    ['shared', "const target = '@nsmc/server'; void require(target);"],
+    ['shared', "const target = '@nsmc/client'; void require(target);"],
+    [
+      'client',
+      "const folder = 'server'; void require(`../../${folder}/src/index.js`);",
+    ],
+    ['client', 'function load(target) { return require(target); } void load;'],
+    [
+      'client',
+      "let target = '@nsmc/shared'; target = '@nsmc/server'; void require(target);",
+    ],
+    ['client', 'void require();'],
+  ])('rejects %s loader: %s', async (owner, code) => {
+    const [result] = await eslint.lintText(code, {
+      filePath: `packages/${owner}/src/require-fixture.cjs`,
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(result.messages.some((message) => message.ruleId === ruleId)).toBe(
+      true,
+    );
+  });
+
+  test.each([
+    "const target = '@nsmc/shared'; void require(target);",
+    "const folder = 'shared'; void require(`@nsmc/${folder}`);",
+    "const target = './local.js'; void require(target);",
+    "const target = './%2e%2e/%2e%2e/server.js'; void require(target);",
+    "const target = './local?module.js'; void require(target);",
+    "function load(require) { return require('@nsmc/server'); } void load;",
+    'function load(require, target) { return require(target); } void load;',
+    "function load() { const require = (value) => value; return require('@nsmc/server'); } void load;",
+    "function load() { function require(value) { return value; } return require('@nsmc/server'); } void load;",
+    "function load(require) { return (() => require('@nsmc/server'))(); } void load;",
+  ])('allows valid loader target or shadowed call: %s', async (code) => {
+    const [result] = await eslint.lintText(code, {
+      filePath: 'packages/client/src/require-fixture.cjs',
+    });
+    expect(result.messages).toEqual([]);
+  });
+
+  test('does not let one shadowed call hide a real loader in the same file', async () => {
+    const [result] = await eslint.lintText(
+      "function load(require) { return require('@nsmc/server'); } void load; const target = '@nsmc/server'; void require(target);",
+      { filePath: 'packages/client/src/require-fixture.cjs' },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter((message) => message.ruleId === ruleId),
+    ).toHaveLength(1);
+  });
+
+  test('preserves imported local require bindings', async () => {
+    const [result] = await eslint.lintText(
+      "import require from './loader.js'; void require('@nsmc/server');",
+      { filePath: 'packages/client/src/require-fixture.ts' },
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  test('supports satisfies targets in a real loader', async () => {
+    for (const [target, forbidden] of [
+      ['@nsmc/shared', false],
+      ['@nsmc/server', true],
+    ]) {
+      const [result] = await eslint.lintText(
+        `const target = '${target}' satisfies string; void require(target);`,
+        { filePath: 'packages/client/src/require-fixture.cts' },
+      );
+      expect(result.fatalErrorCount).toBe(0);
+      expect(result.messages.some((message) => message.ruleId === ruleId)).toBe(
+        forbidden,
+      );
+    }
+  });
+});
+
 const extensions = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'];
 const deniedImports = [
   ['client', '@nsmc/server'],
@@ -178,7 +295,7 @@ describe('static package boundaries across supported extensions', () => {
         `packages/${owner}/src/boundary-fixture.${extension}`,
       );
       expect(config.rules['no-restricted-imports'][0]).toBe(2);
-      expect(config.rules['no-restricted-modules'][0]).toBe(2);
+      expect(config.rules[ruleId][0]).toBe(2);
     },
   );
 
@@ -211,11 +328,9 @@ describe('static package boundaries across supported extensions', () => {
       { filePath: `packages/${owner}/src/boundary-fixture.${extension}` },
     );
     expect(result.fatalErrorCount).toBe(0);
-    expect(
-      result.messages.some(
-        (message) => message.ruleId === 'no-restricted-modules',
-      ),
-    ).toBe(true);
+    expect(result.messages.some((message) => message.ruleId === ruleId)).toBe(
+      true,
+    );
   });
 
   test.each(

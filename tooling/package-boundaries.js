@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 
 const packagesRoot = fileURLToPath(new URL('../packages/', import.meta.url));
@@ -19,9 +19,12 @@ function staticString(node, sourceCode, seen = new Set()) {
   if (node.type === 'Literal' && typeof node.value === 'string')
     return node.value;
   if (
-    ['TSAsExpression', 'TSTypeAssertion', 'TSNonNullExpression'].includes(
-      node.type,
-    )
+    [
+      'TSAsExpression',
+      'TSTypeAssertion',
+      'TSNonNullExpression',
+      'TSSatisfiesExpression',
+    ].includes(node.type)
   ) {
     return staticString(node.expression, sourceCode, visited);
   }
@@ -69,7 +72,7 @@ export default {
       unresolved:
         'Use a statically resolvable string import target (literal or const string expression).',
       boundary:
-        'Dynamic imports may access only this package, shared, or an external package.',
+        'Module loads may access only this package, shared, or an external package.',
     },
   },
   create(context) {
@@ -81,64 +84,88 @@ export default {
       resolve(packagesRoot, owner),
       resolve(packagesRoot, 'shared'),
     ];
-    return {
-      ImportExpression(node) {
-        const value = staticString(node.source, context.sourceCode);
-        if (value === undefined) {
+    function checkTarget(node, source, commonjs = false) {
+      const value = staticString(source, context.sourceCode);
+      if (value === undefined) {
+        context.report({ node, messageId: 'unresolved' });
+        return;
+      }
+      const normalized = value.replaceAll('\\', '/');
+      const target = commonjs ? normalized : normalized.split(/[?#]/)[0];
+      const workspace = /^@nsmc\/([^/]+)(?:\/(.*))?$/.exec(target);
+      let file;
+      if (workspace) {
+        if (
+          !packageNames.includes(workspace[1]) ||
+          (workspace[1] !== owner && workspace[1] !== 'shared')
+        ) {
+          context.report({ node, messageId: 'boundary' });
+          return;
+        }
+        try {
+          file = resolve(
+            packagesRoot,
+            workspace[1],
+            commonjs
+              ? (workspace[2] ?? '')
+              : decodeURIComponent(workspace[2] ?? ''),
+          );
+        } catch {
           context.report({ node, messageId: 'unresolved' });
           return;
         }
-        const target = value.replaceAll('\\', '/').split(/[?#]/)[0];
-        const workspace = /^@nsmc\/([^/]+)(?:\/(.*))?$/.exec(target);
-        let file;
-        if (workspace) {
-          if (
-            !packageNames.includes(workspace[1]) ||
-            (workspace[1] !== owner && workspace[1] !== 'shared')
-          ) {
-            context.report({ node, messageId: 'boundary' });
-            return;
-          }
-          try {
-            file = resolve(
-              packagesRoot,
-              workspace[1],
-              decodeURIComponent(workspace[2] ?? ''),
-            );
-          } catch {
-            context.report({ node, messageId: 'unresolved' });
-            return;
-          }
-        } else if (target.startsWith('file:')) {
-          try {
-            file = fileURLToPath(target);
-          } catch {
-            context.report({ node, messageId: 'unresolved' });
-            return;
-          }
-        } else if (target.startsWith('.') || isAbsolute(target)) {
-          try {
-            // ESM URL resolution also normalizes percent-encoded dot segments.
-            file = fileURLToPath(
-              new URL(target, pathToFileURL(context.filename)),
-            );
-          } catch {
-            context.report({ node, messageId: 'unresolved' });
-            return;
-          }
-        } else {
-          // Bare dependency names and node: builtins do not cross workspace roots.
-          if (
-            !target ||
-            (target.includes(':') && !target.startsWith('node:'))
-          ) {
-            context.report({ node, messageId: 'unresolved' });
-          }
+      } else if (target.startsWith('file:')) {
+        if (commonjs) {
+          context.report({ node, messageId: 'unresolved' });
           return;
         }
-        if (!allowedRoots.some((root) => within(file, root))) {
-          context.report({ node, messageId: 'boundary' });
+        try {
+          file = fileURLToPath(target);
+        } catch {
+          context.report({ node, messageId: 'unresolved' });
+          return;
         }
+      } else if (target.startsWith('.') || isAbsolute(target)) {
+        try {
+          // ESM URL resolution also normalizes percent-encoded dot segments.
+          file = commonjs
+            ? resolve(dirname(context.filename), target)
+            : fileURLToPath(new URL(target, pathToFileURL(context.filename)));
+        } catch {
+          context.report({ node, messageId: 'unresolved' });
+          return;
+        }
+      } else {
+        // Bare dependency names and node: builtins do not cross workspace roots.
+        if (!target || (target.includes(':') && !target.startsWith('node:'))) {
+          context.report({ node, messageId: 'unresolved' });
+        }
+        return;
+      }
+      if (!allowedRoots.some((root) => within(file, root))) {
+        context.report({ node, messageId: 'boundary' });
+      }
+    }
+    return {
+      ImportExpression(node) {
+        checkTarget(node, node.source);
+      },
+      CallExpression(node) {
+        if (node.callee.type !== 'Identifier' || node.callee.name !== 'require')
+          return;
+        let binding;
+        for (
+          let scope = context.sourceCode.getScope(node);
+          scope;
+          scope = scope.upper
+        ) {
+          binding = scope.set.get('require');
+          if (binding) break;
+        }
+        // Node's implicit loader has no local definition. A parameter, function,
+        // import or variable named require belongs to the caller instead.
+        if (!binding || binding.defs.length === 0)
+          checkTarget(node, node.arguments[0], true);
       },
     };
   },
