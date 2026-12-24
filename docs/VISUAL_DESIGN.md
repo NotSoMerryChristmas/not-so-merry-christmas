@@ -152,8 +152,10 @@ trap direction, then disable the selected trap for 5 seconds with a 10-second
 ability cooldown. No global map or absolute player positions. The central scanner
 symbol is a relative reference, not a revealed global position. Do not infer extra
 trap-count/ID/position data from reference labels. Current implementation disables
-all traps in range; directional request and selection ambiguity semantics remain
-for the subsequent reviewed contract update.
+all traps in range. The approved [contract migration](CONTRACTS.md#approved-migration-contract--not-implemented)
+defines the original selected scan token, 5-second expiry indication and no
+silent retargeting. New snapshots must not extend the selection lifetime.
+The server/shared implementation is pending; do not invent a compatibility fallback.
 
 ### Saboteur
 
@@ -164,8 +166,10 @@ controls are place trap, remove trap and lock door, with capacity/cooldown
 indicators. Approved initial playtesting values are 6 initial / 10 maximum traps,
 subject to balancing; placement cooldown is 10 seconds, door lock duration is
 5 seconds and door lock cooldown is 15 seconds. Current code remains 3/3 and has
-no removal request. Removal target identity, validation, cooldown/refund and
-ordering remain TBD; the reference is not a protocol specification.
+no removal request. The approved migration permits removing active, disabled and
+initial traps by ID, without a separate cooldown or placement cooldown refund,
+and adds maxTraps for capacity display. Implementation is pending in #35;
+the reference is not a protocol specification.
 
 ## Factory asset references
 
@@ -194,7 +198,7 @@ The images and rules describe approved targets, not completed features. Current
 Phaser development rendering remains angled; current trap defaults remain 3/3,
 Operator disables all in-range traps, and trap removal/directional targeting have
 no shared request contract. Navigator local planning tools are not claimed complete.
-See [Contracts](CONTRACTS.md) for the baseline and protocol TBDs. Emir, Sena and
+See [Contracts](CONTRACTS.md) for the baseline and approved migration #34/#35. Emir, Sena and
 Alp must coordinate affected server/shared, React/store and Phaser/adapter changes
 before dependent implementation. This documentation does not expand #13's active
 integration work or authorize code, constants or topology changes.

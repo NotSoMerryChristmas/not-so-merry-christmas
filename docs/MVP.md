@@ -31,9 +31,10 @@ wire protocol has no trap removal or selected-direction request. Existing Phaser
 development rendering is angled, not the approved top-down target. Navigator
 planning tools and final role UI are not claimed complete.
 
-See [Contracts](CONTRACTS.md) for the unchanged implemented baseline and migration
-TBDs. A subsequent coordinated contract/implementation task must close these gaps;
-the documentation task changes no code, constants, map or protocol.
+See [Contracts](CONTRACTS.md) for the unchanged implemented baseline and exact
+approved migration. Documentation/review #34 precedes coordinated server/shared
+implementation #35; client migration and visual tools remain #25/#26 work. This
+documentation changes no code, constants, map or live protocol.
 
 ## Delivery and readiness
 

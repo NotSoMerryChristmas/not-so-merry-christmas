@@ -7,13 +7,13 @@ event/DTO semantics until a coordinated contract update is reviewed.
 
 ## Approved target versus current baseline
 
-| Area            | Implemented baseline retained here                                                  | Approved target / follow-up                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Operator        | `operator:disable` carries only requestId and disables all installed traps in range | Select one detected direction and disable the selected trap for 5s, 10s cooldown; targeting payload and ambiguity handling TBD |
-| Trap counts     | Shared defaults remain 3 initial / 3 maximum                                        | 6 initial / 10 maximum are approved initial playtesting values, subject to balancing; code/configuration migration pending     |
-| Trap removal    | No event, request type or adapter callback exists                                   | Removal control approved; target identity, validation, cooldown/refund and ordering details TBD                                |
-| Navigator tools | Static map/gift DTO, no tracked Thief position                                      | One local guessed-position marker, local path drawing/clear tools; never authoritative or shared, no coordinate display        |
-| Presentation    | Existing development renderer is angled                                             | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change                     |
+| Area            | Implemented baseline retained here                                                  | Approved target / follow-up                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Operator        | `operator:disable` carries only requestId and disables all installed traps in range | Selected direction plus opaque 5s scan token; exact approved migration below; implementation #35 pending                   |
+| Trap counts     | Shared defaults remain 3 initial / 3 maximum                                        | 6 initial / 10 maximum are approved initial playtesting values, subject to balancing; code/configuration migration pending |
+| Trap removal    | No event, request type or adapter callback exists                                   | Exact TrapId removal without a removal cooldown or placement refund; implementation #35 pending                            |
+| Navigator tools | Static map/gift DTO, no tracked Thief position                                      | One local guessed-position marker, local path drawing/clear tools; never authoritative or shared, no coordinate display    |
+| Presentation    | Existing development renderer is angled                                             | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change                 |
 
 Target declarations do not change existing requests, validators, server behavior,
 balance constants or shared TypeScript. Do not send invented direction/removal
@@ -24,6 +24,279 @@ ongoing #13 integration task or edit its branch to bridge these gaps silently.
 
 The active release is four-player only. Five-player/Watcher/guard work is deferred
 post-hackathon and is not a prerequisite for this baseline or release validation.
+
+## Approved migration contract — not implemented
+
+Tracked in #34 (documentation/review) and #35 (dependent implementation).
+This section defines the approved replacement behavior. The remaining baseline
+sections describe current code until #35 lands. This PR changes no runtime,
+shared TypeScript, validator, balance constant or authored map. Affected owners
+must review this contract before dependent implementation; merge the compatible
+shared types, server behavior, validators and tests together in #35.
+
+### Exact request and projection changes
+
+`operator:disable` changes from ActionRequest to OperatorDisableRequest:
+
+```json
+{
+  "requestId": 42,
+  "direction": "NE",
+  "scanToken": "a5c6c5b8-6ba4-4df3-b20a-fbf16d7ddf8c"
+}
+```
+
+`direction` is exactly one of N, NE, E, SE, S, SW, W, NW (TrapDirection).
+`scanToken` is a server-generated opaque scan UUID, not a TrapId. Introduce
+`saboteur:remove-trap` with RemoveTrapRequest:
+
+```json
+{
+  "requestId": 57,
+  "trapId": "609454db-4742-4b73-8f92-081d69d512d1"
+}
+```
+
+Both token and TrapId use canonical lowercase UUIDv4 strings: exactly 36 ASCII
+characters matching `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`.
+Unknown keys, missing fields and wrong types/formats are INVALID_REQUEST.
+Requests still require exactly one strict payload and the real Socket.IO ACK.
+Missing ACK discards the request without gameplay or request-counter effects.
+For ACK-bearing requests, requestId remains a positive safe integer consumed
+under the existing monotonicity/rate-limit rules even on rejected payloads.
+
+These are the exact new request types and complete replacement Operator view;
+existing aliases keep their current definitions. SaboteurView retains every
+existing field and adds only the readonly maxTraps: number field listed below.
+
+```ts
+interface OperatorDisableRequest extends ActionRequest {
+  readonly direction: TrapDirection;
+  readonly scanToken: string;
+}
+interface RemoveTrapRequest extends ActionRequest {
+  readonly trapId: TrapId;
+}
+interface OperatorView {
+  readonly kind: 'operator';
+  readonly trapDirections: readonly TrapDirection[];
+  readonly abilityCooldownMs: Milliseconds;
+  readonly scanToken: string;
+}
+```
+
+Wire validation of maxTraps requires a positive safe integer selected by the
+server; installed traps.length must never exceed it. All existing envelopes,
+MapDto/TrapDto fields, readonly arrays and role/view discrimination remain exact.
+
+| Shared interface     | Exact delta                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| OperatorView         | Add readonly scanToken: string; retain kind, trapDirections and abilityCooldownMs                             |
+| SaboteurView         | Add readonly maxTraps: number from effective match configuration; all existing fields remain                  |
+| ClientToServerEvents | Replace operator:disable request type; add saboteur:remove-trap(request: RemoveTrapRequest, ack: Acknowledge) |
+| PhaserCallbacks      | Add onRemoveTrap(trapId: TrapId): void; only Saboteur UI supplies IDs already in its authorized TrapDto list  |
+| PhaserAdapter        | Add the client-only Navigator methods below; no wire event or Navigator DTO field                             |
+| Gameplay defaults    | initialTrapCount 6, maxTraps 10; initial playtesting values subject to balancing                              |
+| Protocol constants   | operatorScanTtlMs 5000; operatorScanCacheLimit 51, under FOUR_PLAYER_RULES in the future implementation       |
+
+No new ACK/error fields or server event names. Operator receives no trap IDs,
+absolute positions, distances, map, private cache data or global revision counter.
+Installed count is `SaboteurView.traps.length`; maxTraps must reflect the server's
+effective configuration rather than an assumed client import default. No removal
+cooldown field, currency or inventory is introduced. Locked heist envelopes remain
+unchanged and contain neither scanToken nor timer/cooldown/world data.
+
+### Operator scans, cache and selected target
+
+Generate an independent randomUUID token for each active Operator projection:
+the initial snapshot and the existing fixed 100 ms cadence. Issue a token even
+when trapDirections is empty; never mint tokens or send additional projections
+because private state changed. During lockdown there is no active scanner/token;
+recovery creates a fresh token on the next regular authorized snapshot.
+
+Keep a server-private cache per connection/player/membership/match. Each entry
+contains token, monotonic issuedAt, the captured Thief position, and the selected
+TrapId for each detected direction. Never serialize that cache. Eligible scan
+targets are active installed traps within operatorRangeTiles, excluding the
+occupied center, grouped by the signs of dx/dy. Choose one target per direction:
+minimum Chebyshev distance, then Manhattan distance, then y and x. Radius 1 gives
+at most one candidate per direction. Distances/tie-break coordinates stay private.
+
+An entry is live only while `0 <= now - issuedAt < 5000`; equality is expired.
+Purge expired entries before every issuance and Operator action. After insertion
+keep at most 51 entries, evicting oldest issuance first (insertion order breaks
+equal-time ties). Bounds and eviction depend on age/cadence, not hidden target
+count or state changes. At steady 100 ms cadence the TTL permits at most 50 live
+periodic scans; 51 is a hard bound covering the initial snapshot/cadence boundary.
+Do not add a per-entry timer. Clear the whole cache on lockdown, membership loss,
+room closure/cancellation, match completion, disconnect and shutdown; a new
+membership/connection/match never inherits old entries. Tokens from another
+connection or match are unavailable even if their strings are well formed.
+
+Process requests under existing precedence: rate limit, ID, strict payload,
+membership, playing phase, deadline, role, lockdown, ability cooldown, then scan
+and target validation. Resolve timeout through the common terminal mechanism
+before any eligible gameplay mutation. Wrong role is FORBIDDEN, locked Operator
+is LOCKDOWN and a known unready ability is COOLDOWN, without target lookup first.
+
+- A missing, expired or consumed cache entry, or a direction absent from that
+  referenced scan, gets generic ACTION_REJECTED and consumes no ability cooldown.
+  Its fresh requestId is still consumed. An absent direction is information
+  already available to this recipient in that scan, not a current-target probe.
+- For a live entry and detected direction, consume the token once and start the
+  configured 10-second ability cooldown whether or not an effect remains possible.
+- Apply the 5-second disable only if the exact captured trap still exists and is
+  active, the current Thief position equals the captured position, and that trap
+  is still in the configured range/direction. Disable only that trap. Never fall
+  back to another trap, even a replacement at the same position.
+- If those current-target checks fail, return the identical successful ACK and
+  consume cooldown with no effect. Removal, trigger/consumption, disable or Thief
+  movement cannot be distinguished by ACK/error. This stale-selection cooldown
+  behavior is approved for initial playtesting and remains subject to balancing.
+- Success is only `{ok:true, requestId}`. Do not confirm a target hit, affected
+  count, target identity, movement, refresh time or rejection reason detail.
+
+For example an expired well-formed selection returns only
+`{ok:false, requestId:42, code:'ACTION_REJECTED'}`. Invalid structure uses
+INVALID_REQUEST, without echoing token/direction. Exceptions use generic
+INTERNAL_ERROR with no partial mutation. Existing terminal/event order is unchanged:
+resolve deadline first, ACK before queued match:finished/room:closed events, stop
+snapshots after terminal completion, and never produce a second result.
+
+The old empty-range use no longer exists as an initial selection: the UI must
+select a detected direction and the referenced scan must contain it. A formerly
+valid selection becoming stale is deliberately a successful no-effect use.
+
+### Operator UI selection lifetime
+
+Store the selected direction together with its original scanToken and that scan's
+local receipt timestamp. Later snapshots may update the live scanner but must
+not replace the selection's token or restart its countdown. Clear selection if
+the direction disappears from the latest authorized scanner; do not retarget.
+
+Display selection time remaining from original receipt plus 5000 ms, disable the
+action and indicate expiration when it reaches zero. The display is an estimate:
+transport delay means server expiry can be earlier, as with existing remainingMs
+presentation; the server's issuedAt is authoritative and no clock synchronization
+or absolute server timestamp is added. On ACTION_REJECTED clear selection and
+use fixed text such as "Selection expired or unavailable. Select a direction
+again." Never explain hidden movement or trap removal. Clear after accepted use,
+lockdown, role/match change, disconnect, room closure, finish and unmount. Do not
+automatically retry or silently bind a selection to a new scan.
+
+### Saboteur trap removal
+
+After ordinary identity/phase/deadline/role checks, the exact TrapId must identify
+an installed trap in the sender's current match; otherwise ACTION_REJECTED.
+Allow active, disabled and initially spawned traps, including a disabled trap
+currently beneath the Thief. Consumed traps are no longer installed. Never accept
+client-supplied actor, owner, position or capacity claims. Saboteur remains active
+during heist lockdown; finished matches accept no removal.
+
+Remove exactly that trap and free one installed slot. There is no separate removal
+cooldown and no placement-cooldown gate on removal. Never reset, reduce or refund
+trapPlacementReadyAt. A later placement is a separate request with a new TrapId
+and all existing placement cooldown/target/capacity/safe-route checks. It does not
+transfer the removed trap's disabled state. Disabled traps still count while
+installed; initial traps carry no separate ownership or inventory rules.
+
+Removal only eliminates a routing obstacle and cannot invalidate an existing
+safe route; do not introduce an additional route-based rejection for removal.
+Placement/door locking must continue treating every installed trap (disabled
+included) and unexpired locked door as blocked for the safety check. Door defaults
+remain 5000 ms duration / 15000 ms cooldown, placement cooldown remains 10000 ms.
+Rejected removal changes neither canonical traps nor gameplay cooldowns.
+
+ACK precedes resulting events, with no new immediate ability notification. Reflect
+removal only in the fixed recipient-specific snapshots; only Saboteur receives
+trap IDs/counts/positions, while Operator updates use its normal scanner cadence.
+
+### Client-only Navigator and presentation boundary
+
+Add these methods to PhaserAdapter in the later coordinated type implementation:
+
+```ts
+setNavigatorTool(tool: 'guess' | 'path' | null): void;
+clearNavigatorGuess(): void;
+clearNavigatorPath(): void;
+```
+
+React owns tool buttons and lifecycle; Phaser owns local hit-testing and ephemeral
+annotation drawing. One guess marker replaces the previous guess. One manually
+drawn path follows adjacent cardinal walkable/static-door tiles in the authorized
+Navigator map. No pathfinding from a hidden Thief position, coordinates in UI,
+marker color selector, grid toggle, shared pings or new network events. Local
+coordinates used for hit-testing are not wire data or confirmed player tracking.
+
+Retain annotations across ordinary same-match Navigator snapshots. Clear guess,
+path and selected tool on setView(null), role change, destruction and before a new
+match. React detects matchId changes and clears via setView(null) before presenting
+the new view, since RenderView itself has no matchId. Lockdown/disconnect/closure/
+finish/unmount invoke the same clearing boundary. Methods have no effect outside
+an active Navigator view or after destruction; destroy remains idempotent.
+
+Preserve the authored map and x-right/y-down coordinates. Navigator and Saboteur
+use identical geometry, with Navigator doors static. Thief keeps its exact nine
+dx/dy/terrain cells and cooldown: no new cosmetic DTO fields, seeds, tile IDs or
+coordinate hashes. Use generic local decoration derived only from that authorized
+view, with simple edge fallbacks rather than hidden neighbor/global lookups.
+
+### Implementation, acceptance and rollout gate
+
+The server/shared implementation issue #35 is blocked by #34 and affected-owner
+review. Its PR must include compatible actions/events/DTOs/callbacks, validators,
+server behavior, configuration and tests together; do not merge breaking shared
+types alone or retain an area-disable fallback for the old request. Existing
+Operator requests missing the new fields become INVALID_REQUEST after migration.
+Deploy client/server from the same reviewed revision, close existing rooms and
+refresh old clients. No reconnect recovery or rolling protocol negotiation is added.
+
+Sena coordinates transport/store and selection UI in #13/#26; do not overwrite or
+silently expand her current branch. Alp coordinates callbacks, top-down rendering
+and local Navigator overlays in #25. Server/shared is Emir's responsibility.
+Contract approval and consumer readiness are explicit gates; local UI work may
+continue independently where it does not depend on the changed boundary.
+
+Affected implementation surfaces (not modified by this documentation PR):
+
+- Shared: actions.ts, events.ts, match.ts, adapter.ts, balance.ts, index.ts and
+  contracts.test.ts under packages/shared/src; common/map/error definitions remain
+  unchanged unless an actual compatibility finding requires owner review.
+- Server: lobby.ts strict schemas/dispatch/cache lifecycle, match.ts projections
+  and initializer, abilities.ts effects, and their unit/Socket.IO integration tests.
+  Canonical cache/target identities never enter packages/shared.
+- React: room transport/store consumers, Operator/Saboteur controls and lifecycle
+  tests; Sena owns changes on her issue branch, not an automatic edit to #13.
+- Phaser: adapter consumers/fixtures, callbacks and Navigator annotation lifecycle
+  tests in #25; Alp owns rendering. Do not edit the authored maze asset.
+
+Required implementation acceptance evidence:
+
+- Strict payload/extra-field/arity rejection, cross-room/role/connection token
+  rejection, consumed/stale IDs, rate limits and existing error/ACK ordering.
+- TTL at 4999/5000 ms, count never above 51, deterministic eviction, empty scans,
+  independent fixed-cadence token generation and lifecycle cache cleanup. Paired
+  hidden-state fixtures must preserve token issuance/value distribution under
+  coupled test randomness, not merely omit tokens from assertions.
+- One selected target among multiple candidates; Thief movement, removal,
+  consumption, disable and replacement produce no retarget. Valid stale uses have
+  identical success/cooldown output; unknown/expired scans reject without cooldown.
+- Removal of initial/active/disabled/occupied-cell traps, repeated/unknown IDs,
+  slot accounting, no placement cooldown refund and preserved route checks.
+- Actual initialization with 6 traps / capacity 10, malformed maps/configuration,
+  distinct initial traps, protected 3x3 and trap-free reserved route. Read-only
+  inspection found 205 eligible spawn candidates with pools of 162–202 cells;
+  verify the real initializer, not just that independent inspection.
+- Exact active/locked role allowlists including scanToken/maxTraps deltas,
+  client-local Navigator cleanup and stable same-match overlays, no Thief DTO
+  additions, static Navigator doors and common Navigator/Saboteur geometry.
+- Existing real Socket.IO movement/ability/lobby tests, lockdown/recovery, timer
+  cleanup, deadline equality and single terminal result races remain passing;
+  typecheck/test/lint/format run in the implementation PR, followed by #14/#20.
+
+Documentation acceptance for #34 is exact contracts, scope/dependency alignment,
+valid links, formatting and affected-owner review. It does not claim those future
+implementation tests passed. #22–#24 remain Post-hackathon and are not dependencies.
 
 ## Source and review gate
 

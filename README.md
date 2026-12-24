@@ -29,7 +29,7 @@ See [Visual Design](docs/VISUAL_DESIGN.md) for the approved references and
 [Contracts](docs/CONTRACTS.md) for target-versus-implementation differences.
 Approved initial playtesting values are 6 initial / 10 maximum traps; current
 constants remain 3/3. Selected-direction Operator disable and Saboteur trap removal
-require a subsequent coordinated contract/implementation update. Current Operator
+are specified in the approved [contract migration](docs/CONTRACTS.md#approved-migration-contract--not-implemented), tracked in #34/#35 and not yet implemented. Current Operator
 behavior disables all in-range traps. This documentation changes no runtime code.
 
 ## Local Development

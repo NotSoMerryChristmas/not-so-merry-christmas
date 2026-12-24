@@ -61,8 +61,11 @@ post-hackathon possibilities only; none is an active requirement or release gate
 - Detects traps near the Thief and receives directional information.
 - Approved target: an eight-direction proximity scanner, select one detected
   direction and disable the selected trap for 5 seconds, with 10-second cooldown.
-- Current implementation instead disables all in-range installed traps; directional
-  targeting protocol details and migration require a subsequent contract update.
+- Current implementation instead disables all in-range installed traps. The
+  [approved migration](CONTRACTS.md#approved-migration-contract--not-implemented)
+  defines original-selection scan tokens valid for 5 seconds, no retargeting and
+  successful no-effect cooldown consumption for stale targets (subject to
+  playtesting). Implementation is pending in #35 after contract review #34.
 - Does not have access to the complete maze.
 
 ### Saboteur
@@ -74,8 +77,9 @@ post-hackathon possibilities only; none is an active requirement or release gate
 - Cannot place traps directly on the tile occupied by the Thief.
 - Cannot permanently block every available route.
 - Approved controls include trap placement, trap removal and door locking, with
-  capacity/cooldown indicators. Removal is not implemented; its protocol and
-  cooldown/refund rules remain TBD. Placement cooldown is 10 seconds and door
+  capacity/cooldown indicators. Approved removal accepts active, disabled and
+  initial traps with no removal cooldown and no placement cooldown refund;
+  implementation is pending. Placement cooldown is 10 seconds and door
   lock duration/cooldown are 5/15 seconds.
 
 ## 5. Penalty system (confirmed)
@@ -123,9 +127,9 @@ These defaults resolve the corresponding four-player questions:
 - External voice communication; no accounts, in-game chat or reconnect recovery.
 - Current Operator protocol detects neighboring active traps directionally and
   disables all in-range installed traps. Empty use currently consumes cooldown
-  and reveals no affected count. The approved selected-direction target needs
-  reviewed request/validation semantics; do not infer new fields or empty-target
-  behavior from UI references.
+  and reveals no affected count. The approved migration in CONTRACTS.md defines
+  selected-direction validation and stale-selection behavior; do not send the
+  new payload until the coordinated implementation is available.
 - Saboteur places traps and temporarily locks doors under server validation.
   Initial placement reserves a trap-free route; later placements/locks must
   preserve a trap-free route from the Thief to the gift.
@@ -154,12 +158,11 @@ This documentation changes no authored map topology or renderer.
 The four-player defaults above replace the previous open questions for that MVP.
 Remaining decisions are not additional approved mechanics or requirements.
 
-| Area                  | Decision still required                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Playtesting           | Final balancing values and final gameplay map layout                                                           |
-| Directional targeting | Request/validation semantics, multiple traps in one direction under configurable range, and no-target handling |
-| Trap removal          | Target identity, validation, cooldown/refund and event ordering                                                |
-| Presentation          | Final artwork/audio and visual styling of the blank lockdown screen                                            |
+| Area            | Decision still required                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| Playtesting     | Final balancing values and final gameplay map layout                                                          |
+| Stale selection | Evaluate the approved no-effect cooldown consumption through playtesting; protocol is defined in CONTRACTS.md |
+| Presentation    | Final artwork/audio and visual styling of the blank lockdown screen                                           |
 
 No technology stack, architecture, dependencies, or implementation plan is selected
 by this document.
