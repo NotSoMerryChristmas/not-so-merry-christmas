@@ -15,6 +15,7 @@ import {
   type ErrorCode,
 } from '@nsmc/shared';
 import { MAZE_ROWS } from './maze.js';
+import { issueScan, type OperatorScan } from './operator-scans.js';
 
 const key = ({ x, y }: Position) => `${x},${y}`;
 const steps = [
@@ -29,6 +30,7 @@ export interface PrivateMap {
   gift: Position;
 }
 export interface CanonicalMatch {
+  operatorScans: Map<string, OperatorScan>;
   id: string;
   startedAt: number;
   deadline: number;
@@ -163,6 +165,7 @@ export function initializeMatch(
     [roles[i], roles[j]] = [roles[j]!, roles[i]!];
   }
   return {
+    operatorScans: new Map(),
     id: randomUUID(),
     startedAt: now,
     deadline: now + balance.matchDurationMs,
@@ -213,13 +216,15 @@ export function projectState(
   const role = match.roles.get(playerId);
   if (!role) throw new Error('Unknown member');
   if (match.result) throw new Error('Finished match');
-  if (role !== 'saboteur' && now < match.lockdownUntil)
+  if (role !== 'saboteur' && now < match.lockdownUntil) {
+    match.operatorScans.clear();
     return {
       matchId: match.id,
       phase: 'playing',
       role,
       view: { kind: 'locked' },
     };
+  }
   return activeState(match, playerId, now);
 }
 function activeState(
@@ -272,36 +277,12 @@ function activeState(
         },
       };
     case 'operator': {
-      const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
-      const vectors = [
-        [0, -1],
-        [1, -1],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-        [-1, 1],
-        [-1, 0],
-        [-1, -1],
-      ];
-      const trapDirections = directions.filter((_, i) =>
-        match.traps.some((t) => {
-          const dx = t.x - match.thief.x,
-            dy = t.y - match.thief.y;
-          return (
-            (t.disabledUntil ?? 0) <= now &&
-            Math.max(Math.abs(dx), Math.abs(dy)) <=
-              match.balance.operatorRangeTiles &&
-            Math.sign(dx) === vectors[i]![0] &&
-            Math.sign(dy) === vectors[i]![1]
-          );
-        }),
-      );
       return {
         ...envelope,
         role,
         view: {
           kind: role,
-          trapDirections,
+          ...issueScan(match, playerId, now),
           abilityCooldownMs: remaining(match.operatorReadyAt, now),
         },
       };
@@ -312,6 +293,7 @@ function activeState(
         role,
         view: {
           kind: role,
+          maxTraps: match.balance.maxTraps,
           map: publicMap(match.map),
           gift: { ...match.map.gift },
           thiefPosition: { ...match.thief },
@@ -342,6 +324,7 @@ export function finishMatch(
   reason: 'time_expired' | 'gift_reached',
 ): MatchFinished | undefined {
   if (match.result) return;
+  match.operatorScans.clear();
   match.result =
     reason === 'time_expired'
       ? { matchId: match.id, winner: 'saboteur', reason }
@@ -376,6 +359,7 @@ export function moveThief(
   if (trap !== -1) {
     match.traps.splice(trap, 1);
     match.lockdownUntil = now + FOUR_PLAYER_RULES.lockdownDurationMs;
+    match.operatorScans.clear();
     return { lockdown: true };
   }
   return {};

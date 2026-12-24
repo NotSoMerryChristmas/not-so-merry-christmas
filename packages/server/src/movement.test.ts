@@ -139,9 +139,12 @@ test('paired hidden changes cannot alter unauthorized output; positive controls 
   changed.trapPlacementReadyAt = 1234;
   for (const id of ['t', 'n'])
     expect(projectState(changed, id, 10)).toEqual(projectState(match, id, 10));
-  expect(projectState(changed, 'o', 10)).not.toEqual(
-    projectState(match, 'o', 10),
-  );
+  const changedOperator = projectState(changed, 'o', 10).view;
+  const operator = projectState(match, 'o', 10).view;
+  if (changedOperator.kind !== 'operator' || operator.kind !== 'operator')
+    throw new Error('Wrong role');
+  // A fresh nonce alone must not satisfy this authorized-information positive control.
+  expect(changedOperator.trapDirections).not.toEqual(operator.trapDirections);
   expect(projectState(changed, 's', 10)).not.toEqual(
     projectState(match, 's', 10),
   );

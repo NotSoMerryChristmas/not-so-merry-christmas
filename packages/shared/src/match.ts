@@ -20,11 +20,13 @@ export interface NavigatorView {
   readonly gift: Position;
 }
 export interface OperatorView {
+  readonly scanToken: string;
   readonly kind: 'operator';
   readonly trapDirections: readonly TrapDirection[];
   readonly abilityCooldownMs: Milliseconds;
 }
 export interface SaboteurView {
+  readonly maxTraps: number;
   readonly kind: 'saboteur';
   readonly map: MapDto;
   readonly gift: Position;

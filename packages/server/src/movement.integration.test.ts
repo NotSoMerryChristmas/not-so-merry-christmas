@@ -10,9 +10,14 @@ import {
   type Position,
 } from '@nsmc/shared';
 import { createLobbyServer } from './lobby.js';
-import { reachablePaths, parseMap } from './match.js';
+import { reachablePaths, parseMap, initializeMatch } from './match.js';
 import { MAZE_ROWS } from './maze.js';
 import type { MatchOptions } from './match.js';
+// Observe server-private lifecycle state without adding production inspection endpoints.
+vi.mock('./match.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./match.js')>();
+  return { ...actual, initializeMatch: vi.fn(actual.initializeMatch) };
+});
 
 let clock = 0;
 let server: ReturnType<typeof createLobbyServer>;
@@ -292,7 +297,7 @@ test('trap entry locks every heist view, recovery is fresh, gift emits one termi
   }
   const sab = latest(saboteur);
   if (sab.view.kind !== 'saboteur') throw new Error('Wrong role');
-  expect(sab.view.traps).toHaveLength(2);
+  expect(sab.view.traps).toHaveLength(DEFAULT_BALANCE.initialTrapCount - 1);
   clock = triggerAt + 9999;
   expect(
     (await request(thief, 'thief:move', { direction: 'north' })).code,
@@ -385,11 +390,408 @@ const abilityRows = Array.from({ length: 21 }, (_, y) =>
           : '.',
   ).join(''),
 );
+
+function operatorSelection(operator: Socket, direction = 'E') {
+  const view = latest(operator).view;
+  if (view.kind !== 'operator') throw new Error('Wrong role');
+  return { direction, scanToken: view.scanToken };
+}
+function canonical() {
+  const result = vi.mocked(initializeMatch).mock.results.at(-1)!;
+  if (result.type !== 'return') throw new Error('Initialization failed');
+  return result.value;
+}
+
+test('new ability handlers preserve shared rate limits without mutating gameplay on rejected requests', async () => {
+  await setup(false, { rows: abilityRows });
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  const selection = {
+    direction: 'E',
+    scanToken: '00000000-0000-4000-8000-000000000000',
+  };
+  const before = structuredClone(canonical().traps);
+  clock = 1000;
+  for (let i = 0; i < 20; i++)
+    expect((await request(operator, 'operator:disable', selection)).code).toBe(
+      'ACTION_REJECTED',
+    );
+  const limited = await request(operator, 'operator:disable', selection);
+  expect(limited).toEqual({
+    ok: false,
+    requestId: counters.get(operator),
+    code: 'RATE_LIMITED',
+  });
+  expect(canonical().operatorReadyAt).toBe(0);
+  expect(canonical().traps).toEqual(before);
+  clock = 2000;
+  expect(
+    (
+      await operator.timeout(2000).emitWithAck('operator:disable', {
+        requestId: counters.get(operator),
+        ...selection,
+      })
+    ).code,
+  ).toBe('STALE_REQUEST');
+});
+async function approachTrap(thief: Socket) {
+  clock = 1000;
+  await request(thief, 'thief:move', { direction: 'south' });
+  clock = 2000;
+  await request(thief, 'thief:move', { direction: 'east' });
+  await tick(2000);
+}
+
+test('directional protocol validates exact payloads/arity, consumes IDs and ignores packets without ACK', async () => {
+  const { saboteur } = await setup(false, { rows: abilityRows });
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  const before = structuredClone(latest(saboteur).view);
+  const valid = operatorSelection(operator);
+  const malformed = [
+    {},
+    { direction: 'E' },
+    { ...valid, direction: 'north' },
+    { ...valid, scanToken: 7 },
+    { ...valid, scanToken: valid.scanToken.toUpperCase() },
+    { ...valid, scanToken: 'not-a-uuid' },
+    { ...valid, trapId: 'forged' },
+    { ...valid, position: { x: 1, y: 1 } },
+  ];
+  for (const payload of malformed) {
+    expect((await request(operator, 'operator:disable', payload)).code).toBe(
+      'INVALID_REQUEST',
+    );
+  }
+  const consumed = counters.get(operator)!;
+  expect(
+    (
+      await operator
+        .timeout(2000)
+        .emitWithAck('operator:disable', { requestId: consumed, ...valid })
+    ).code,
+  ).toBe('STALE_REQUEST');
+  expect(await operator.timeout(2000).emitWithAck('operator:disable')).toEqual({
+    ok: false,
+    requestId: null,
+    code: 'INVALID_REQUEST',
+  });
+  const extraId = consumed + 1;
+  counters.set(operator, extraId);
+  expect(
+    (
+      await operator
+        .timeout(2000)
+        .emitWithAck('operator:disable', { requestId: extraId, ...valid }, {})
+    ).code,
+  ).toBe('INVALID_REQUEST');
+  expect(
+    (
+      await operator
+        .timeout(2000)
+        .emitWithAck('operator:disable', { requestId: extraId, ...valid })
+    ).code,
+  ).toBe('STALE_REQUEST');
+  expect(
+    await operator.timeout(2000).emitWithAck('operator:disable', null),
+  ).toEqual({ ok: false, requestId: null, code: 'INVALID_REQUEST' });
+  const trapId = canonical().traps[0]!.id;
+  for (const payload of [
+    {},
+    { trapId: 0 },
+    { trapId: 'unknown' },
+    { trapId, position: { x: 1, y: 1 } },
+    { trapId, role: 'saboteur' },
+  ])
+    expect(
+      (await request(saboteur, 'saboteur:remove-trap', payload)).code,
+    ).toBe('INVALID_REQUEST');
+  const id = (counters.get(saboteur) ?? 0) + 1;
+  saboteur.emit('saboteur:remove-trap', { requestId: id, trapId });
+  expect(
+    await saboteur
+      .timeout(2000)
+      .emitWithAck('room:create', { requestId: id, displayName: 'Existing' }),
+  ).toEqual({ ok: false, requestId: id, code: 'ALREADY_IN_ROOM' });
+  counters.set(saboteur, id);
+  await tick(1000);
+  const state = latest(saboteur).view;
+  if (state.kind !== 'saboteur' || before.kind !== 'saboteur')
+    throw new Error('Wrong role');
+  expect(state.traps).toEqual(before.traps);
+  expect(canonical().traps).toHaveLength(6);
+  // The ACK-bearing control above proved the no-ACK packet did not consume id.
+  expect(
+    (
+      await saboteur
+        .timeout(2000)
+        .emitWithAck('saboteur:remove-trap', { requestId: id, trapId })
+    ).code,
+  ).toBe('STALE_REQUEST');
+});
+
+test('real selected target disable, replay rejection and removal preserve ACK/cadence/privacy and placement cooldown', async () => {
+  const { thief, saboteur } = await setup(false, { rows: abilityRows });
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  const navigator = clients.find((c) => latest(c).role === 'navigator')!;
+  await approachTrap(thief);
+  const selection = operatorSelection(operator);
+  expect(latest(operator).view).toMatchObject({ trapDirections: ['E'] });
+  const count = states.get(operator)!.length;
+  const trap = canonical().traps.find((t) => t.x === 3 && t.y === 2)!;
+  const navBefore = structuredClone(latest(navigator));
+  if (!('remainingMs' in navBefore)) throw new Error('Unexpected locked view');
+  const order: string[] = [];
+  operator.on('match:state', () => order.push('state'));
+  const ack = await new Promise((resolve) =>
+    operator.emit(
+      'operator:disable',
+      { requestId: (counters.get(operator) ?? 0) + 1, ...selection },
+      (result: unknown) => {
+        order.push('ack');
+        resolve(result);
+      },
+    ),
+  );
+  counters.set(operator, (counters.get(operator) ?? 0) + 1);
+  expect(ack).toEqual({ ok: true, requestId: counters.get(operator) });
+  expect(order).toEqual(['ack']);
+  expect(states.get(operator)).toHaveLength(count);
+  await tick(2100);
+  expect(order).toEqual(['ack', 'state']);
+  expect(
+    canonical()
+      .traps.filter((t) => (t.disabledUntil ?? 0) > 2100)
+      .map((t) => t.id),
+  ).toEqual([trap.id]);
+  expect((await request(operator, 'operator:disable', selection)).code).toBe(
+    'COOLDOWN',
+  );
+  expect((await request(navigator, 'operator:disable', selection)).code).toBe(
+    'FORBIDDEN',
+  );
+  expect(
+    (await request(operator, 'saboteur:remove-trap', { trapId: trap.id })).code,
+  ).toBe('FORBIDDEN');
+  const placement = canonical().trapPlacementReadyAt;
+  const preRemoveCounts = clients.map((c) => states.get(c)!.length);
+  expect(
+    await request(saboteur, 'saboteur:remove-trap', { trapId: trap.id }),
+  ).toEqual({ ok: true, requestId: counters.get(saboteur) });
+  expect(canonical().trapPlacementReadyAt).toBe(placement);
+  expect(clients.map((c) => states.get(c)!.length)).toEqual(preRemoveCounts);
+  expect(
+    (await request(saboteur, 'saboteur:remove-trap', { trapId: trap.id })).code,
+  ).toBe('ACTION_REJECTED');
+  await tick(2200);
+  const sb = latest(saboteur).view;
+  if (sb.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(sb.maxTraps).toBe(10);
+  expect(sb.traps).toHaveLength(5);
+  expect({ ...latest(navigator), remainingMs: navBefore.remainingMs }).toEqual(
+    navBefore,
+  );
+  expect(canonical().operatorScans.has(selection.scanToken)).toBe(false);
+});
+
+test.each([4999, 5000])(
+  'real Socket.IO selection TTL boundary at %i and forged tokens',
+  async (age) => {
+    const { thief, saboteur } = await setup(false, { rows: abilityRows });
+    const operator = clients.find((c) => latest(c).role === 'operator')!;
+    await approachTrap(thief);
+    const selection = operatorSelection(operator);
+    const traps = structuredClone(canonical().traps);
+    const forged = {
+      ...selection,
+      scanToken: '00000000-0000-4000-8000-000000000000',
+    };
+    expect((await request(operator, 'operator:disable', forged)).code).toBe(
+      'ACTION_REJECTED',
+    );
+    expect(canonical().operatorReadyAt).toBe(0);
+    clock = 2000 + age;
+    const ack = await request(operator, 'operator:disable', selection);
+    expect(ack).toEqual(
+      age === 4999
+        ? { ok: true, requestId: counters.get(operator) }
+        : {
+            ok: false,
+            requestId: counters.get(operator),
+            code: 'ACTION_REJECTED',
+          },
+    );
+    if (age === 5000) {
+      expect(canonical().traps).toEqual(traps);
+      expect(canonical().operatorReadyAt).toBe(0);
+    }
+    await tick(clock);
+    expect(latest(saboteur).view.kind).toBe('saboteur');
+  },
+);
+
+test.each(['removed', 'replaced', 'moved'])(
+  'stale %s target has indistinguishable real ACK/cooldown and never retargets',
+  async (change) => {
+    const { thief, saboteur } = await setup(false, { rows: abilityRows });
+    const operator = clients.find((c) => latest(c).role === 'operator')!;
+    await approachTrap(thief);
+    const selection = operatorSelection(operator);
+    const target = canonical().traps.find((t) => t.x === 3 && t.y === 2)!;
+    if (change === 'moved') {
+      clock = 3000;
+      await request(thief, 'thief:move', { direction: 'west' });
+    } else {
+      await request(saboteur, 'saboteur:remove-trap', { trapId: target.id });
+      if (change === 'replaced')
+        expect(
+          (
+            await request(saboteur, 'saboteur:place-trap', {
+              position: { x: target.x, y: target.y },
+            })
+          ).ok,
+        ).toBe(true);
+    }
+    const traps = structuredClone(canonical().traps);
+    const counts = clients.map((c) => states.get(c)!.length);
+    expect(await request(operator, 'operator:disable', selection)).toEqual({
+      ok: true,
+      requestId: counters.get(operator),
+    });
+    expect(canonical().operatorReadyAt).toBe(clock + 10000);
+    expect(canonical().traps).toEqual(traps);
+    expect(clients.map((c) => states.get(c)!.length)).toEqual(counts);
+    expect((await request(operator, 'operator:disable', selection)).code).toBe(
+      'COOLDOWN',
+    );
+  },
+);
+
+test('fixed-cadence empty scans stay bounded and clear on disconnect and shutdown', async () => {
+  const { thief } = await setup(false, { rows: abilityRows });
+  const match = canonical();
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  const first = operatorSelection(operator);
+  const before = states.get(operator)!.length;
+  for (let i = 1; i <= 60; i++) {
+    clock = i * 100;
+    for (const fn of ticks) fn();
+  }
+  await barrier();
+  expect(states.get(operator)).toHaveLength(before + 60);
+  expect(match.operatorScans.size).toBe(50);
+  expect(match.operatorScans.has(first.scanToken)).toBe(false);
+  expect(
+    new Set(
+      states
+        .get(operator)!
+        .map((s) => (s.view.kind === 'operator' ? s.view.scanToken : null)),
+    ).size,
+  ).toBe(before + 60);
+  const closed = event(operator, 'room:closed');
+  thief.disconnect();
+  await closed;
+  expect(match.operatorScans.size).toBe(0);
+  expect(ticks.size).toBe(0);
+  const oldCount = states.get(operator)!.length;
+  await tick(7000);
+  expect(states.get(operator)).toHaveLength(oldCount);
+  await request(operator, 'room:create', { displayName: 'New membership' });
+  expect((await request(operator, 'operator:disable', first)).code).toBe(
+    'WRONG_PHASE',
+  );
+  await server.close();
+  expect(match.operatorScans.size).toBe(0);
+});
+
+test.each(['leave', 'timeout', 'gift', 'shutdown', 'lockdown'])(
+  'private cache is cleared on %s lifecycle boundary',
+  async (boundary) => {
+    let expire: (() => void) | undefined;
+    const { host, thief } = await setup(
+      false,
+      { rows: abilityRows },
+      (callback) => {
+        expire = callback;
+        return () => {};
+      },
+    );
+    const match = canonical();
+    expect(match.operatorScans.size).toBe(1);
+    if (boundary === 'leave') await request(host, 'room:leave');
+    else if (boundary === 'shutdown') await server.close();
+    else if (boundary === 'lockdown') {
+      await approachTrap(thief);
+      await request(thief, 'thief:move', { direction: 'east' });
+      // Previous move consumed its cooldown; retry at equality must trigger the trap.
+      clock = 3000;
+      const operator = clients.find((c) => latest(c).role === 'operator')!;
+      const locked = event(operator, 'match:state');
+      await request(thief, 'thief:move', { direction: 'east' });
+      expect(((await locked) as MatchState).view).toEqual({ kind: 'locked' });
+      expect(match.operatorScans.size).toBe(0);
+      await tick(13000);
+      expect(match.operatorScans.size).toBe(1);
+      await server.close();
+    } else if (boundary === 'timeout') {
+      const done = event(thief, 'match:finished');
+      clock = match.deadline;
+      expire!();
+      await done;
+    } else {
+      match.map.gift = { x: 2, y: 1 };
+      const done = event(thief, 'match:finished');
+      await request(thief, 'thief:move', { direction: 'east' });
+      await done;
+    }
+    expect(match.operatorScans.size).toBe(0);
+    expect(ticks.size).toBe(0);
+  },
+);
+
+test('another live connection/match cannot use an Operator token, and reconnection inherits no identity/cache', async () => {
+  const { thief } = await setup(false, { rows: abilityRows });
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  await approachTrap(thief);
+  const stolen = operatorSelection(operator);
+  const host = await connect();
+  const joined = event<RoomJoined>(host, 'room:joined');
+  await request(host, 'room:create', { displayName: 'Other room' });
+  const room = await joined;
+  const group = [host];
+  for (let i = 0; i < 3; i++) {
+    const c = await connect();
+    const lobby = event(c, 'lobby:state');
+    await request(c, 'room:join', {
+      displayName: 'Other ' + i,
+      roomCode: room.lobby.roomCode,
+    });
+    await lobby;
+    group.push(c);
+  }
+  const started = group.map((c) => event(c, 'match:state'));
+  await request(host, 'match:start');
+  await Promise.all(started);
+  const other = group.find((c) => latest(c).role === 'operator')!;
+  expect((await request(other, 'operator:disable', stolen)).code).toBe(
+    'ACTION_REJECTED',
+  );
+  expect(canonical().operatorReadyAt).toBe(0);
+  const closed = event(thief, 'room:closed');
+  operator.disconnect();
+  await closed;
+  const fresh = await connect();
+  expect((await request(fresh, 'operator:disable', stolen)).code).toBe(
+    'NOT_IN_ROOM',
+  );
+  expect(counters.get(fresh)).toBe(1);
+});
 test('real clients validate all abilities and project durations without extra notifications', async () => {
   let expire: (() => void) | undefined;
   const { thief, saboteur, view } = await setup(
     false,
-    { rows: abilityRows },
+    {
+      rows: abilityRows,
+      balance: { ...DEFAULT_BALANCE, initialTrapCount: 3, maxTraps: 3 },
+    },
     (callback) => {
       expire = callback;
       return () => {};
@@ -400,7 +802,10 @@ test('real clients validate all abilities and project durations without extra no
   const outsider = await connect();
   await request(outsider, 'room:create', { displayName: 'Own' });
   for (const [name, payload] of [
-    ['operator:disable', {}],
+    [
+      'operator:disable',
+      { direction: 'E', scanToken: '00000000-0000-4000-8000-000000000000' },
+    ],
     ['saboteur:place-trap', { position: { x: 1, y: 1 } }],
     ['saboteur:lock-door', { doorId: 'door-3-1' }],
   ] as const) {
@@ -420,12 +825,13 @@ test('real clients validate all abilities and project durations without extra no
   expect(
     (await request(saboteur, 'saboteur:lock-door', { doorId: '' })).code,
   ).toBe('INVALID_REQUEST');
+  const scan = latest(operator).view;
+  if (scan.kind !== 'operator') throw new Error('Wrong role');
+  const selection = { direction: 'E', scanToken: scan.scanToken };
   const initialCounts = clients.map((c) => states.get(c)!.length);
-  expect(await request(operator, 'operator:disable')).toEqual({
-    ok: true,
-    requestId: counters.get(operator),
-  }); // empty range still consumes cooldown
-  expect((await request(operator, 'operator:disable')).code).toBe('COOLDOWN');
+  expect((await request(operator, 'operator:disable', selection)).code).toBe(
+    'ACTION_REJECTED',
+  ); // empty scan cannot select a target
   expect(
     (
       await request(saboteur, 'saboteur:place-trap', {
@@ -462,7 +868,12 @@ test('real clients validate all abilities and project durations without extra no
   const detection = latest(operator);
   if (detection.view.kind !== 'operator') throw new Error('Wrong role');
   expect(detection.view.trapDirections).toContain('E');
-  expect(await request(operator, 'operator:disable')).toEqual({
+  expect(
+    await request(operator, 'operator:disable', {
+      direction: 'E',
+      scanToken: detection.view.scanToken,
+    }),
+  ).toEqual({
     ok: true,
     requestId: counters.get(operator),
   });
@@ -487,7 +898,9 @@ test('real clients validate all abilities and project durations without extra no
   );
   await barrier();
   expect(latest(operator).view).toEqual({ kind: 'locked' });
-  expect((await request(operator, 'operator:disable')).code).toBe('LOCKDOWN');
+  expect((await request(operator, 'operator:disable', selection)).code).toBe(
+    'LOCKDOWN',
+  );
   expect(
     await request(saboteur, 'saboteur:place-trap', {
       position: { x: 1, y: 1 },
@@ -543,7 +956,14 @@ test('automatic deadline fires without requests, cleans timers and ignores cance
   const count = states.get(thief)!.length;
   await tick(100);
   expect(states.get(thief)).toHaveLength(count);
-  expect((await request(thief, 'operator:disable')).code).toBe('WRONG_PHASE');
+  expect(
+    (
+      await request(thief, 'operator:disable', {
+        direction: 'N',
+        scanToken: '00000000-0000-4000-8000-000000000000',
+      })
+    ).code,
+  ).toBe('WRONG_PHASE');
   await request(host, 'room:leave');
   timers[0]!.expire();
   timers[1]!.expire();

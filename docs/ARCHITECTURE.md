@@ -91,8 +91,8 @@ See README.md for actual existing development and verification commands.
 
 ## Technical decisions remaining (TBD)
 
-- Review the exact selected-direction disable/removal migration in [Contracts](CONTRACTS.md#approved-migration-contract--not-implemented) through #34, then implement shared types, server behavior, validators and tests together in #35. Affected React/Phaser owners must coordinate consumers before dependent implementation; no breaking type-only merge.
-- Migrate current 3/3 trap defaults to approved initial playtesting values 6/10 in a separately authorized implementation task; validate spawn pools and route invariants then.
+- Integrate React/Phaser consumers with the exact [Contracts](CONTRACTS.md#approved-migration-contract) implemented in #35 following #34. Shared types, server behavior, validators and tests move together; future cross-component changes still require affected-owner review.
+- Playtest the implemented 6/10 trap defaults and stale-selection cooldown consumption; preserve initializer/route invariants when balancing.
 - Migrate existing angled presentation to approved top-down square tiles; retain zero-based x-right/y-down coordinates and server map authority.
 - Client store/component organization within the reviewed React/Phaser adapter boundary.
 - Hosting, deployment, persistence needs, and future application-specific CI checks.

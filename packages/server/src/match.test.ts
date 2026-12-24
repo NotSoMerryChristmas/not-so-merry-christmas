@@ -58,7 +58,7 @@ test('sampled random spawns preserves protected neighborhood and a trap-free rou
     spawns.add(key(match.thief));
     expect(match.map.tiles[match.thief.y]![match.thief.x]).toBe('floor');
     expect(key(match.thief)).not.toBe(key(match.map.gift));
-    expect(new Set(match.traps.map(key)).size).toBe(3);
+    expect(new Set(match.traps.map(key)).size).toBe(6);
     const path = reachablePaths(match.map, match.thief).get(
       key(match.map.gift),
     )!;
@@ -114,7 +114,7 @@ test('invalid map, disconnected floor, insufficient pool and invalid configurati
     ).toThrow();
   expect(() =>
     initializeMatch(ids, 0, {
-      balance: { ...DEFAULT_BALANCE, initialTrapCount: 4 },
+      balance: { ...DEFAULT_BALANCE, initialTrapCount: 11 },
     }),
   ).toThrow();
 });
@@ -123,7 +123,7 @@ test('initial projections have exact allowlists and no canonical references', ()
   const viewKeys = {
     thief: ['kind', 'cells', 'moveCooldownMs'],
     navigator: ['kind', 'map', 'gift'],
-    operator: ['kind', 'trapDirections', 'abilityCooldownMs'],
+    operator: ['kind', 'trapDirections', 'abilityCooldownMs', 'scanToken'],
     saboteur: [
       'kind',
       'map',
@@ -133,6 +133,7 @@ test('initial projections have exact allowlists and no canonical references', ()
       'doors',
       'trapPlacementCooldownMs',
       'doorLockCooldownMs',
+      'maxTraps',
     ],
   };
   for (const id of ids) {

@@ -1,23 +1,23 @@
 # Four-player MVP Contracts
 
-Status: current implemented four-player wire baseline. The approved hackathon
-target in [GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) includes changes not
-yet reflected in this protocol or code. The sections below preserve the current
-event/DTO semantics until a coordinated contract update is reviewed.
+Status: implemented four-player server/shared wire baseline, including the #35
+migration specified in #34. React selection/removal controls and Phaser Navigator
+tools remain consumer work in #25/#26; interface declarations do not implement UI.
+[GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) distinguish remaining targets.
 
 ## Approved target versus current baseline
 
-| Area            | Implemented baseline retained here                                                  | Approved target / follow-up                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Operator        | `operator:disable` carries only requestId and disables all installed traps in range | Selected direction plus opaque 5s scan token; exact approved migration below; implementation #35 pending                   |
-| Trap counts     | Shared defaults remain 3 initial / 3 maximum                                        | 6 initial / 10 maximum are approved initial playtesting values, subject to balancing; code/configuration migration pending |
-| Trap removal    | No event, request type or adapter callback exists                                   | Exact TrapId removal without a removal cooldown or placement refund; implementation #35 pending                            |
-| Navigator tools | Static map/gift DTO, no tracked Thief position                                      | One local guessed-position marker, local path drawing/clear tools; never authoritative or shared, no coordinate display    |
-| Presentation    | Existing development renderer is angled                                             | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change                 |
+| Area            | Implemented baseline retained here                                | Approved target / follow-up                                                                                |
+| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | React selection/expiry UI remains #26                                                                      |
+| Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                                           |
+| Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Consumer controls remain #25/#26                                                                           |
+| Navigator tools | Client-only adapter methods declared; no network events           | Local annotations and lifecycle implementation remain #25/#26                                              |
+| Presentation    | Existing development renderer is angled                           | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change |
 
-Target declarations do not change existing requests, validators, server behavior,
-balance constants or shared TypeScript. Do not send invented direction/removal
-fields to current handlers. Subsequent protocol changes require coordinated review
+The server/shared baseline implements the exact reviewed payloads below;
+old requestId-only Operator payloads are rejected. Consumers must use this revision
+without area-disable fallbacks. Subsequent protocol changes require coordinated review
 by Emir (server/shared), Sena (React/store) and Alp (Phaser/adapter) for affected
 producers/consumers, then coordinated tests and implementation. Do not expand the
 ongoing #13 integration task or edit its branch to bridge these gaps silently.
@@ -25,14 +25,12 @@ ongoing #13 integration task or edit its branch to bridge these gaps silently.
 The active release is four-player only. Five-player/Watcher/guard work is deferred
 post-hackathon and is not a prerequisite for this baseline or release validation.
 
-## Approved migration contract — not implemented
+## Approved migration contract
 
-Tracked in #34 (documentation/review) and #35 (dependent implementation).
-This section defines the approved replacement behavior. The remaining baseline
-sections describe current code until #35 lands. This PR changes no runtime,
-shared TypeScript, validator, balance constant or authored map. Affected owners
-must review this contract before dependent implementation; merge the compatible
-shared types, server behavior, validators and tests together in #35.
+Specified in #34 and implemented together in #35: shared types, server behavior,
+validators, public defaults and tests. The authored map and Thief DTO are unchanged.
+Affected owners must review cross-component contract changes before dependent
+implementation. Client presentation responsibilities remain #25/#26 work.
 
 ### Exact request and projection changes
 
@@ -97,7 +95,7 @@ MapDto/TrapDto fields, readonly arrays and role/view discrimination remain exact
 | PhaserCallbacks      | Add onRemoveTrap(trapId: TrapId): void; only Saboteur UI supplies IDs already in its authorized TrapDto list  |
 | PhaserAdapter        | Add the client-only Navigator methods below; no wire event or Navigator DTO field                             |
 | Gameplay defaults    | initialTrapCount 6, maxTraps 10; initial playtesting values subject to balancing                              |
-| Protocol constants   | operatorScanTtlMs 5000; operatorScanCacheLimit 51, under FOUR_PLAYER_RULES in the future implementation       |
+| Protocol constants   | operatorScanTtlMs 5000; operatorScanCacheLimit 51, under FOUR_PLAYER_RULES                                    |
 
 No new ACK/error fields or server event names. Operator receives no trap IDs,
 absolute positions, distances, map, private cache data or global revision counter.
@@ -213,7 +211,7 @@ trap IDs/counts/positions, while Operator updates use its normal scanner cadence
 
 ### Client-only Navigator and presentation boundary
 
-Add these methods to PhaserAdapter in the later coordinated type implementation:
+PhaserAdapter declares these client-only methods; implementation belongs to #25:
 
 ```ts
 setNavigatorTool(tool: 'guess' | 'path' | null): void;
@@ -243,11 +241,11 @@ view, with simple edge fallbacks rather than hidden neighbor/global lookups.
 
 ### Implementation, acceptance and rollout gate
 
-The server/shared implementation issue #35 is blocked by #34 and affected-owner
-review. Its PR must include compatible actions/events/DTOs/callbacks, validators,
-server behavior, configuration and tests together; do not merge breaking shared
-types alone or retain an area-disable fallback for the old request. Existing
-Operator requests missing the new fields become INVALID_REQUEST after migration.
+The #35 implementation groups compatible actions/events/DTOs/callbacks,
+validators, server behavior, configuration and tests. #34 is merged. Future
+cross-component changes still require affected-owner review; do not merge breaking
+types alone or add an area-disable fallback. Operator requests missing the new
+fields receive INVALID_REQUEST.
 Deploy client/server from the same reviewed revision, close existing rooms and
 refresh old clients. No reconnect recovery or rolling protocol negotiation is added.
 
@@ -257,7 +255,7 @@ and local Navigator overlays in #25. Server/shared is Emir's responsibility.
 Contract approval and consumer readiness are explicit gates; local UI work may
 continue independently where it does not depend on the changed boundary.
 
-Affected implementation surfaces (not modified by this documentation PR):
+Implementation and remaining consumer surfaces:
 
 - Shared: actions.ts, events.ts, match.ts, adapter.ts, balance.ts, index.ts and
   contracts.test.ts under packages/shared/src; common/map/error definitions remain
@@ -284,9 +282,8 @@ Required implementation acceptance evidence:
 - Removal of initial/active/disabled/occupied-cell traps, repeated/unknown IDs,
   slot accounting, no placement cooldown refund and preserved route checks.
 - Actual initialization with 6 traps / capacity 10, malformed maps/configuration,
-  distinct initial traps, protected 3x3 and trap-free reserved route. Read-only
-  inspection found 205 eligible spawn candidates with pools of 162–202 cells;
-  verify the real initializer, not just that independent inspection.
+  distinct initial traps, protected 3x3 and trap-free reserved route. Verify the
+  real initializer rather than only independently counting candidate pools.
 - Exact active/locked role allowlists including scanToken/maxTraps deltas,
   client-local Navigator cleanup and stable same-match overlays, no Thief DTO
   additions, static Navigator doors and common Navigator/Saboteur geometry.
@@ -294,9 +291,10 @@ Required implementation acceptance evidence:
   cleanup, deadline equality and single terminal result races remain passing;
   typecheck/test/lint/format run in the implementation PR, followed by #14/#20.
 
-Documentation acceptance for #34 is exact contracts, scope/dependency alignment,
-valid links, formatting and affected-owner review. It does not claim those future
-implementation tests passed. #22–#24 remain Post-hackathon and are not dependencies.
+Server/shared tests cover the implemented boundaries. Local Navigator overlay,
+selection lifetime UI and real-browser checks remain #25/#26 and #14/#20
+acceptance gates, not claims of completion by shared declarations.
+#22–#24 remain Post-hackathon and are not dependencies.
 
 ## Source and review gate
 
@@ -354,19 +352,20 @@ authorize all the gameplay work described here.
 
 Exact event maps are in events.ts. Every client event takes its request plus an
 ack callback. All request objects are strict: unknown keys are rejected, not
-silently accepted/stripped. Runtime validation belongs to server work in #2
-(planned Zod there); TypeScript is not a security boundary.
+silently accepted/stripped. Runtime validation uses server-side Zod strict schemas;
+TypeScript is not a security boundary.
 
-| Client event        | Request fields besides requestId |
-| ------------------- | -------------------------------- |
-| room:create         | displayName                      |
-| room:join           | roomCode, displayName            |
-| room:leave          | none                             |
-| match:start         | none                             |
-| thief:move          | direction: north/east/south/west |
-| operator:disable    | none                             |
-| saboteur:place-trap | position: integer x/y            |
-| saboteur:lock-door  | doorId                           |
+| Client event         | Request fields besides requestId          |
+| -------------------- | ----------------------------------------- |
+| room:create          | displayName                               |
+| room:join            | roomCode, displayName                     |
+| room:leave           | none                                      |
+| match:start          | none                                      |
+| thief:move           | direction: north/east/south/west          |
+| operator:disable     | direction: N/NE/E/SE/S/SW/W/NW, scanToken |
+| saboteur:remove-trap | trapId                                    |
+| saboteur:place-trap  | position: integer x/y                     |
+| saboteur:lock-door   | doorId                                    |
 
 - requestId is a positive safe integer. Client counter starts at zero and the
   first issued ID is 1 on each new transport connection; server last-consumed
@@ -471,7 +470,7 @@ Initial placement must be finite and valid, with no unbounded random retry:
    reservations, not gift/doors. A spawn is valid only if this pool has at least
    initialTrapCount distinct cells.
 3. Choose uniformly among valid spawns; choose initialTrapCount distinct cells
-   without replacement from its pool. Default is three traps, active immediately.
+   without replacement from its pool. Default is six traps, active immediately.
    No role sees the candidate pool, reserved route, random seed, or spawn except
    the Saboteur's permitted current position.
 4. If no valid spawn exists or configuration/map validation fails, do not start or
@@ -494,7 +493,7 @@ DEFAULT_BALANCE in balance.ts centralizes public configurable provisional values
 600,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
 / range 1 tile;
 trap placement cooldown 10,000 ms; door lock **5,000 ms / cooldown 15,000 ms**;
-initial/max traps 3/3. Server chooses effective values once at match start, checks
+initial/max traps 6/10. Server chooses effective values once at match start, checks
 positive safe integers and initial <= max, and never accepts overrides from a
 client. Tests may supply alternate server configuration. Confirmed lockdown is
 10,000 ms in FOUR_PLAYER_RULES, not a balancing knob. Other rule/protocol constants
@@ -511,10 +510,10 @@ Thief moves one cardinal tile on success; walls/locked doors/out-of-bounds rejec
 Operator detects active traps within operatorRangeTiles (default Chebyshev radius
 1), excluding the occupied center and using
 unique directions sorted N,NE,E,SE,S,SW,W,NW; no distance/IDs/coordinates.
-Direction is determined by the signs of dx/dy. Disable affects all installed
-traps in that same range for the configured duration,
-refreshing disabled time to at least now + duration. It consumes cooldown even
-when no trap is in range; success ack discloses no affected count.
+Direction is determined by the signs of dx/dy. Disable uses only the original
+scan's selected target under the exact TTL/stale/no-retarget rules above. Empty
+scans cannot select a direction. Valid stale selections consume cooldown without
+effect; success ACK discloses no affected count.
 
 An active trap triggers only on successful entry and is removed immediately;
 disabled trap traversal does not trigger/consume it. Lockdown lasts exactly 10s,
@@ -530,12 +529,12 @@ Active envelope: matchId, phase:playing, role, remainingMs, view.
 Locked envelope: matchId, phase:playing, heist role, view:{kind:locked} ONLY.
 No timer/cooldowns/retained world are transmitted to locked heist clients.
 
-| View      | Exact fields besides kind                                                           |
-| --------- | ----------------------------------------------------------------------------------- |
-| thief     | cells, moveCooldownMs                                                               |
-| navigator | map, gift                                                                           |
-| operator  | trapDirections, abilityCooldownMs                                                   |
-| saboteur  | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs |
+| View      | Exact fields besides kind                                                                     |
+| --------- | --------------------------------------------------------------------------------------------- |
+| thief     | cells, moveCooldownMs                                                                         |
+| navigator | map, gift                                                                                     |
+| operator  | trapDirections, abilityCooldownMs, scanToken                                                  |
+| saboteur  | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs, maxTraps |
 
 Thief cells contain exactly dx,dy in -1/0/1 and terrain blocked/walkable. Always
 nine unique cells in row-major local order, center included; no wall occlusion.
@@ -571,7 +570,8 @@ Keep this DOM/Phaser-specific factory in client code; shared remains DOM-free.
   null clears map, caches, inputs and animations; cannot leave stale tiles visible.
   React must replace the entire MatchState, not shallow-merge locked payloads.
 - Callbacks are stable and return void: onMove(direction), onPlaceTrap(position),
-  onLockDoor(doorId). React wraps them in the matching event with a new requestId.
+  onLockDoor(doorId), onRemoveTrap(trapId). React wraps them in the matching event
+  with a new requestId. Navigator local methods use no network events.
   UI Operator button uses operator:disable directly. No callback mutates truth.
 - Install callbacks once per mount; destroy is idempotent and removes the canvas,
   listeners and resources. No socket in Phaser, animation-based state authority,
@@ -601,7 +601,7 @@ endpoints, client query flags, bundled maps, or authoritative bots in matches.
 
 Required integration checks after implementation:
 
-- Seeded maps: every spawn valid, three distinct initial traps outside protected
+- Seeded maps: every spawn valid, six distinct initial traps outside protected
   cells; invalid geometry/pools fail atomically; placements/locks preserve a route.
 - Strict payloads: extra actor/role/position keys, invalid IDs, cross-room actions,
   malformed targets, stale requests, cooldown/rate/lockdown bypass.
@@ -621,6 +621,7 @@ Required integration checks after implementation:
   exercise both abilities, trap/lockdown, gift, timeout, abort/disconnect, and
   inspect actual payloads including failures. Hidden UI alone proves nothing.
 
-No tests claiming these future implementations passed are part of this PR.
+Server/shared unit and real Socket.IO tests verify implemented boundaries;
+broad bot/browser verification and consumer feature tests remain delivery gates.
 Five-player behavior, reconnect recovery, accounts, chat and bot clients are out
 of scope. Test-bot usage is development/integration only.

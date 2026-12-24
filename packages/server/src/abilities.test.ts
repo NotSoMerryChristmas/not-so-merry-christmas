@@ -27,34 +27,46 @@ function fixture() {
   m.map.tiles[2]![3] = 'door';
   return m;
 }
-test('Operator disables in range, excludes center, consumes empty use and refreshes without shortening', () => {
+test('Operator disables only the selected active trap and rejects empty scans without cooldown', () => {
   const m = fixture();
   m.traps = [
     { id: 'near', x: 1, y: 1 },
+    { id: 'other', x: 3, y: 3 },
     { id: 'far', x: 4, y: 2 },
     { id: 'center', x: 2, y: 2 },
     { id: 'long', x: 2, y: 3, disabledUntil: 20000 },
   ];
-  expect(useAbility(m, 'o', { kind: 'disable' }, 0)).toEqual({});
-  expect(m.traps.map((t) => t.disabledUntil ?? 0)).toEqual([5000, 0, 0, 20000]);
+  const state = projectState(m, 'o', 0);
+  if (state.view.kind !== 'operator') throw new Error('Wrong role');
+  const action: Ability = {
+    kind: 'disable',
+    direction: 'NW',
+    scanToken: state.view.scanToken,
+  };
+  expect(useAbility(m, 'o', action, 0)).toEqual({});
+  expect(m.traps.map((t) => t.disabledUntil ?? 0)).toEqual([
+    5000, 0, 0, 0, 20000,
+  ]);
   expect(m.operatorReadyAt).toBe(10000);
-  const before = structuredClone(m);
-  expect(useAbility(m, 'o', { kind: 'disable' }, 9999)).toEqual({
-    error: 'COOLDOWN',
-  });
-  expect(m).toEqual(before);
-  expect(useAbility(m, 'o', { kind: 'disable' }, 10000)).toEqual({});
+  expect(useAbility(m, 'o', action, 9999)).toEqual({ error: 'COOLDOWN' });
+  const fresh = projectState(m, 'o', 10000);
+  if (fresh.view.kind !== 'operator') throw new Error('Wrong role');
+  expect(
+    useAbility(m, 'o', { ...action, scanToken: fresh.view.scanToken }, 10000),
+  ).toEqual({});
   expect(m.traps[0]!.disabledUntil).toBe(15000);
-  expect(m.traps[3]!.disabledUntil).toBe(20000);
   const empty = fixture();
-  expect(useAbility(empty, 'o', { kind: 'disable' }, 0)).toEqual({});
-  expect(empty.operatorReadyAt).toBe(10000);
-  const op = projectState(m, 'o', 15000);
-  if (op.view.kind !== 'operator') throw new Error('Wrong role');
-  expect(op.view.trapDirections).toEqual(['NW']);
+  const scan = projectState(empty, 'o', 0);
+  if (scan.view.kind !== 'operator') throw new Error('Wrong role');
+  expect(
+    useAbility(empty, 'o', { ...action, scanToken: scan.view.scanToken }, 0),
+  ).toEqual({ error: 'ACTION_REJECTED' });
+  expect(empty.operatorReadyAt).toBe(0);
 });
+
 test('placement respects capacity including disabled traps, duration equality and rejected-state atomicity', () => {
   const m = fixture();
+  m.balance = { ...m.balance, maxTraps: 3 };
   expect(
     useAbility(m, 's', { kind: 'place-trap', position: { x: 4, y: 4 } }, 0),
   ).toEqual({});
@@ -156,7 +168,7 @@ test('safe route treats disabled traps and locked doors as blocked; refuses fina
 });
 test('role and lockdown checks precede targets; Saboteur active during lockdown and deadline precedes all abilities', () => {
   for (const action of [
-    { kind: 'disable' },
+    { kind: 'disable', direction: 'N', scanToken: 'unknown' },
     { kind: 'place-trap', position: { x: 5, y: 4 } },
     { kind: 'lock-door', doorId: 'door' },
   ] as Ability[]) {

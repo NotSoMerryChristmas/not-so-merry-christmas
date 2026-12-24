@@ -20,14 +20,16 @@ export const DEFAULT_BALANCE: Readonly<GameplayBalance> = Object.freeze({
   trapPlacementCooldownMs: 10_000,
   doorLockDurationMs: 5_000,
   doorLockCooldownMs: 15_000,
-  initialTrapCount: 3,
-  maxTraps: 3,
+  initialTrapCount: 6,
+  maxTraps: 10,
 });
 /** Confirmed mechanics/protocol constraints, not balancing knobs. */
 export const FOUR_PLAYER_RULES = Object.freeze({
   capacity: 4,
   lockdownDurationMs: 10_000,
   snapshotIntervalMs: 100,
+  operatorScanTtlMs: 5_000,
+  operatorScanCacheLimit: 51,
   roomCodeLength: 6,
   displayNameMaxLength: 24,
   requestsPerSecond: 20,

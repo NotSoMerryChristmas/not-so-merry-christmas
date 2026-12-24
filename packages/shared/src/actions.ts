@@ -4,6 +4,8 @@ import type {
   Position,
   RequestId,
   RoomCode,
+  TrapDirection,
+  TrapId,
 } from './common.js';
 import type { ErrorCode } from './errors.js';
 export interface ActionRequest {
@@ -23,6 +25,13 @@ export interface PlaceTrapRequest extends ActionRequest {
 }
 export interface LockDoorRequest extends ActionRequest {
   readonly doorId: DoorId;
+}
+export interface OperatorDisableRequest extends ActionRequest {
+  readonly direction: TrapDirection;
+  readonly scanToken: string;
+}
+export interface RemoveTrapRequest extends ActionRequest {
+  readonly trapId: TrapId;
 }
 export type ActionAck =
   | { readonly ok: true; readonly requestId: RequestId }
