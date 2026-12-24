@@ -4,6 +4,8 @@ import { afterEach, expect, test } from 'vitest';
 import { io, type Socket } from 'socket.io-client';
 import type { ActionAck, RoomJoined, LobbyState } from '@nsmc/shared';
 import { createLobbyServer } from './lobby.js';
+import { DEFAULT_BALANCE, type ActiveMatchState } from '@nsmc/shared';
+import { MAZE_ROWS } from './maze.js';
 
 let clock = 0;
 let server: ReturnType<typeof createLobbyServer>;
@@ -332,3 +334,215 @@ test('malformed packets preserve error precedence and missing ACK does not consu
   });
   await create(client, 3);
 });
+
+async function fullRoom() {
+  const host = await connect();
+  const room = await create(host);
+  const members = [host];
+  for (let i = 0; i < 3; i++) {
+    const client = await connect();
+    const ready = once(client, 'lobby:state');
+    await request(client, 'room:join', {
+      requestId: 1,
+      roomCode: room.lobby.roomCode,
+      displayName: `Player ${i}`,
+    });
+    await ready;
+    members.push(client);
+  }
+  return { members, room };
+}
+test('host starts exactly four roles after ACK; repeat, forged and late join requests reject', async () => {
+  const { members, room } = await fullRoom();
+  const host = members[0]!;
+  expect(await request(members[1]!, 'match:start', { requestId: 2 })).toEqual({
+    ok: false,
+    requestId: 2,
+    code: 'NOT_HOST',
+  });
+  expect(
+    await request(host, 'match:start', { requestId: 2, role: 'saboteur' }),
+  ).toEqual({ ok: false, requestId: 2, code: 'INVALID_REQUEST' });
+  const order: string[] = [];
+  host.on('match:state', () => order.push('state'));
+  const states = members.map((client) => once(client, 'match:state'));
+  const ack = await orderedRequest(
+    host,
+    'match:start',
+    { requestId: 3 },
+    order,
+  );
+  expect(ack).toEqual({ ok: true, requestId: 3 });
+  const snapshots = (await Promise.all(states)).map(
+    (args) => args[0] as ActiveMatchState,
+  );
+  expect(order).toEqual(['ack', 'state']);
+  expect(new Set(snapshots.map((s) => s.role))).toEqual(
+    new Set(['thief', 'navigator', 'operator', 'saboteur']),
+  );
+  expect(new Set(snapshots.map((s) => s.matchId)).size).toBe(1);
+  for (const state of snapshots) {
+    expect(state.role).toBe(state.view.kind);
+    expect(state.remainingMs).toBe(DEFAULT_BALANCE.matchDurationMs);
+    expect(Object.keys(state).sort()).toEqual([
+      'matchId',
+      'phase',
+      'remainingMs',
+      'role',
+      'view',
+    ]);
+  }
+  expect(await request(host, 'match:start', { requestId: 3 })).toEqual({
+    ok: false,
+    requestId: 3,
+    code: 'STALE_REQUEST',
+  });
+  expect(await request(host, 'match:start', { requestId: 4 })).toEqual({
+    ok: false,
+    requestId: 4,
+    code: 'WRONG_PHASE',
+  });
+  const outsider = await connect();
+  expect(
+    await request(outsider, 'room:join', {
+      requestId: 1,
+      roomCode: room.lobby.roomCode,
+      displayName: 'Late',
+    }),
+  ).toEqual({ ok: false, requestId: 1, code: 'ROOM_UNAVAILABLE' });
+});
+test('missing member, missing payload and failed initialization leave lobby usable', async () => {
+  const host = await connect();
+  await create(host);
+  expect(await request(host, 'match:start', { requestId: 2 })).toEqual({
+    ok: false,
+    requestId: 2,
+    code: 'ACTION_REJECTED',
+  });
+  expect(await host.timeout(1000).emitWithAck('match:start')).toEqual({
+    ok: false,
+    requestId: null,
+    code: 'INVALID_REQUEST',
+  });
+  const outsider = await connect();
+  expect(await request(outsider, 'match:start', { requestId: 1 })).toEqual({
+    ok: false,
+    requestId: 1,
+    code: 'NOT_IN_ROOM',
+  });
+});
+test('initialization failure is atomic and retry succeeds without rejoining', async () => {
+  const rows: string[] = [];
+  server = createLobbyServer(() => clock, { rows });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const { members, room } = await fullRoom();
+  expect(await request(members[0]!, 'match:start', { requestId: 2 })).toEqual({
+    ok: false,
+    requestId: 2,
+    code: 'INTERNAL_ERROR',
+  });
+  // Injectable server-only options: no client can override the authored map.
+  const closed = once(members[3]!, 'room:closed');
+  await request(members[3]!, 'room:leave', { requestId: 2 });
+  await closed;
+  const join = once(members[3]!, 'lobby:state');
+  expect(
+    await request(members[3]!, 'room:join', {
+      requestId: 3,
+      roomCode: room.lobby.roomCode,
+      displayName: 'Again',
+    }),
+  ).toEqual({ ok: true, requestId: 3 });
+  await join;
+  rows.push(...MAZE_ROWS);
+  const started = members.map((client) => once(client, 'match:state'));
+  expect(await request(members[0]!, 'match:start', { requestId: 3 })).toEqual({
+    ok: true,
+    requestId: 3,
+  });
+  await Promise.all(started);
+});
+test.each([false, true])(
+  'playing departure aborts before deadline (disconnect=%s)',
+  async (disconnect) => {
+    const { members, room } = await fullRoom();
+    const states = members.map((c) => once(c, 'match:state'));
+    await request(members[0]!, 'match:start', { requestId: 2 });
+    await Promise.all(states);
+    const closures = members
+      .slice(disconnect ? 1 : 0)
+      .map((c) => once(c, 'room:closed'));
+    if (disconnect) members[0]!.disconnect();
+    else await request(members[0]!, 'room:leave', { requestId: 3 });
+    for (const args of await Promise.all(closures))
+      expect(args[0]).toEqual({
+        reason: disconnect ? 'player_disconnected' : 'player_left',
+      });
+    expect(await request(members[1]!, 'room:leave', { requestId: 2 })).toEqual({
+      ok: false,
+      requestId: 2,
+      code: 'NOT_IN_ROOM',
+    });
+    const outsider = await connect();
+    expect(
+      await request(outsider, 'room:join', {
+        requestId: 1,
+        roomCode: room.lobby.roomCode,
+        displayName: 'Late',
+      }),
+    ).toEqual({ ok: false, requestId: 1, code: 'ROOM_UNAVAILABLE' });
+  },
+);
+test.each([false, true])(
+  'deadline departure emits timeout once and preserves survivor screens (disconnect=%s)',
+  async (disconnect) => {
+    const { members } = await fullRoom();
+    const states = members.map((c) => once(c, 'match:state'));
+    await request(members[0]!, 'match:start', { requestId: 2 });
+    const initial = (await Promise.all(states))[0]![0] as ActiveMatchState;
+    clock = DEFAULT_BALANCE.matchDurationMs;
+    const order: string[] = [];
+    const results: unknown[] = [];
+    for (const client of members)
+      client.on('match:finished', (value) => results.push(value));
+    members[0]!.on('match:finished', () => order.push('finished'));
+    members[0]!.on('room:closed', () => order.push('closed'));
+    const finished = members
+      .slice(disconnect ? 1 : 0)
+      .map((c) => once(c, 'match:finished'));
+    const closed = disconnect ? undefined : once(members[0]!, 'room:closed');
+    if (disconnect) members[0]!.disconnect();
+    else
+      await orderedRequest(members[0]!, 'room:leave', { requestId: 3 }, order);
+    for (const args of await Promise.all(finished))
+      expect(args[0]).toEqual({
+        matchId: initial.matchId,
+        winner: 'saboteur',
+        reason: 'time_expired',
+      });
+    if (closed) {
+      await closed;
+      expect(order).toEqual(['ack', 'finished', 'closed']);
+    }
+    for (const client of members.slice(1)) {
+      const left = once(client, 'room:closed');
+      await request(client, 'room:leave', { requestId: 2 });
+      await left;
+    }
+    expect(results).toHaveLength(disconnect ? 3 : 4);
+  },
+);
+function orderedRequest(
+  client: Socket,
+  event: string,
+  payload: unknown,
+  order: string[],
+): Promise<ActionAck> {
+  return new Promise((resolve) =>
+    client.emit(event, payload, (response: ActionAck) => {
+      order.push('ack');
+      resolve(response);
+    }),
+  );
+}
