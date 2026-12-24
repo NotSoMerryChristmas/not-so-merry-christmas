@@ -6,7 +6,7 @@ through distinct roles to reach a golden gift while a Saboteur opposes them.
 The game has separate 4-player (3v1) and 5-player (4v1) modes.
 
 Currently in the planning stage. Minimal workspace scaffolds and development
-checks are available; application and gameplay implementation have not started.
+checks and a minimal in-memory lobby server are available; gameplay is not implemented.
 
 See the [Game Design Document v0.1](docs/GDD.md) for confirmed mechanics,
 provisional balancing values, and unresolved design decisions.
@@ -55,8 +55,7 @@ resolve and load the shared TypeScript workspace package.
 
 For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
 `q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
-There are no application development servers or application build commands yet;
-React, Phaser, and Socket.IO applications belong to Issues #2, #3, and #4.
+The lobby server command is documented below. React and Phaser applications remain in Issues #3 and #4.
 
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
 TypeScript project references build shared declarations first; package root
@@ -70,6 +69,29 @@ standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
 GitHub Actions included quota, configures no paid runner or service, and changes
 no billing settings. If included quota is exhausted, report the blocker rather
 than enabling paid usage.
+
+### Lobby server
+
+From the repository root after installation:
+
+```sh
+npx --yes pnpm@10.34.10 --filter @nsmc/server dev
+```
+
+This uses the existing Vite tooling to bundle the server/shared TypeScript, then
+starts Node at `http://127.0.0.1:3001`. Stop with Ctrl+C; restart after edits.
+Set `PORT` in your shell to use another port. No browser UI or health page exists
+yet. The server currently supports only `room:create`, `room:join`, and
+`room:leave`; use the exact ACK/event contracts in docs/CONTRACTS.md. Match start
+and gameplay are not registered (#10 and later tasks). Rooms are memory-only;
+restart loses all memberships. No reconnect recovery or accounts are provided.
+
+The server is bound to loopback for local development; remote browser deployment
+and cross-origin configuration remain outside this issue. Tests use real
+Socket.IO clients on ephemeral loopback ports with automatic reconnection disabled.
+Run `npx --yes pnpm@10.34.10 test` to verify creation/joining, capacity, strict
+payloads, identity, request IDs/rate limiting, ACK ordering, host transfer, leave,
+and disconnect. These tests cover lobby behavior, not gameplay information safety.
 
 ## Development Team
 
