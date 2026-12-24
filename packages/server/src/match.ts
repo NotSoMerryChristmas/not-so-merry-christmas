@@ -8,6 +8,11 @@ import {
   type MapDto,
   type ActiveMatchState,
   type LocalCell,
+  FOUR_PLAYER_RULES,
+  type MatchState,
+  type MatchFinished,
+  type Direction,
+  type ErrorCode,
 } from '@nsmc/shared';
 import { MAZE_ROWS } from './maze.js';
 
@@ -30,8 +35,15 @@ export interface CanonicalMatch {
   balance: GameplayBalance;
   map: PrivateMap;
   thief: Position;
-  traps: { id: string; x: number; y: number }[];
+  traps: { id: string; x: number; y: number; disabledUntil?: number }[];
   roles: Map<string, Role>;
+  moveReadyAt: number;
+  lockdownUntil: number;
+  operatorReadyAt: number;
+  trapPlacementReadyAt: number;
+  doorLockReadyAt: number;
+  doorLockedUntil: Map<string, number>;
+  result?: MatchFinished;
 }
 export interface MatchOptions {
   rows?: readonly string[];
@@ -159,6 +171,12 @@ export function initializeMatch(
     thief: { ...spawn },
     traps,
     roles: new Map(playerIds.map((id, i) => [id, roles[i]!])),
+    moveReadyAt: 0,
+    lockdownUntil: 0,
+    operatorReadyAt: 0,
+    trapPlacementReadyAt: 0,
+    doorLockReadyAt: 0,
+    doorLockedUntil: new Map(),
   };
 }
 function publicMap(map: PrivateMap): MapDto {
@@ -169,15 +187,50 @@ function publicMap(map: PrivateMap): MapDto {
     doors: map.doors.map(({ id, x, y }) => ({ id, x, y })),
   };
 }
-/** Initial snapshots only. Live projections/cooldowns belong to #11/#12. */
+/** Compatibility entry for the atomic initial snapshots. */
 export function initialState(
   match: CanonicalMatch,
   playerId: string,
 ): ActiveMatchState {
+  return activeState(match, playerId, match.startedAt);
+}
+const remaining = (until: number, now: number) =>
+  Math.max(0, Math.ceil(until - now));
+function isLockedDoor(
+  match: CanonicalMatch,
+  x: number,
+  y: number,
+  now: number,
+): boolean {
+  const door = match.map.doors.find((door) => door.x === x && door.y === y);
+  return !!door && (match.doorLockedUntil.get(door.id) ?? 0) > now;
+}
+export function projectState(
+  match: CanonicalMatch,
+  playerId: string,
+  now: number,
+): MatchState {
+  const role = match.roles.get(playerId);
+  if (!role) throw new Error('Unknown member');
+  if (match.result) throw new Error('Finished match');
+  if (role !== 'saboteur' && now < match.lockdownUntil)
+    return {
+      matchId: match.id,
+      phase: 'playing',
+      role,
+      view: { kind: 'locked' },
+    };
+  return activeState(match, playerId, now);
+}
+function activeState(
+  match: CanonicalMatch,
+  playerId: string,
+  now: number,
+): ActiveMatchState {
   const envelope = {
     matchId: match.id,
     phase: 'playing' as const,
-    remainingMs: match.balance.matchDurationMs,
+    remainingMs: remaining(match.deadline, now),
   };
   const role = match.roles.get(playerId);
   switch (role) {
@@ -190,13 +243,22 @@ export function initialState(
           cells.push({
             dx,
             dy,
-            terrain: tile && tile !== 'wall' ? 'walkable' : 'blocked',
+            terrain:
+              tile &&
+              tile !== 'wall' &&
+              !isLockedDoor(match, match.thief.x + dx, match.thief.y + dy, now)
+                ? 'walkable'
+                : 'blocked',
           });
         }
       return {
         ...envelope,
         role,
-        view: { kind: role, cells, moveCooldownMs: 0 },
+        view: {
+          kind: role,
+          cells,
+          moveCooldownMs: remaining(match.moveReadyAt, now),
+        },
       };
     }
     case 'navigator':
@@ -209,7 +271,6 @@ export function initialState(
           gift: { ...match.map.gift },
         },
       };
-    // Initial traps are outside the protected 3x3. Larger configured ranges still need correct detection.
     case 'operator': {
       const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
       const vectors = [
@@ -227,6 +288,7 @@ export function initialState(
           const dx = t.x - match.thief.x,
             dy = t.y - match.thief.y;
           return (
+            (t.disabledUntil ?? 0) <= now &&
             Math.max(Math.abs(dx), Math.abs(dy)) <=
               match.balance.operatorRangeTiles &&
             Math.sign(dx) === vectors[i]![0] &&
@@ -237,7 +299,11 @@ export function initialState(
       return {
         ...envelope,
         role,
-        view: { kind: role, trapDirections, abilityCooldownMs: 0 },
+        view: {
+          kind: role,
+          trapDirections,
+          abilityCooldownMs: remaining(match.operatorReadyAt, now),
+        },
       };
     }
     case 'saboteur':
@@ -249,21 +315,68 @@ export function initialState(
           map: publicMap(match.map),
           gift: { ...match.map.gift },
           thiefPosition: { ...match.thief },
-          traps: match.traps.map(({ id, x, y }) => ({
+          traps: match.traps.map(({ id, x, y, disabledUntil }) => ({
             id,
             x,
             y,
-            disabledRemainingMs: 0,
+            disabledRemainingMs: remaining(disabledUntil ?? 0, now),
           })),
           doors: match.map.doors.map(({ id }) => ({
             id,
-            lockedRemainingMs: 0,
+            lockedRemainingMs: remaining(
+              match.doorLockedUntil.get(id) ?? 0,
+              now,
+            ),
           })),
-          trapPlacementCooldownMs: 0,
-          doorLockCooldownMs: 0,
+          trapPlacementCooldownMs: remaining(match.trapPlacementReadyAt, now),
+          doorLockCooldownMs: remaining(match.doorLockReadyAt, now),
         },
       };
     default:
       throw new Error('Unknown member');
   }
+}
+/** All callers use this idempotent terminal transition, then enqueue its result after ACK. */
+export function finishMatch(
+  match: CanonicalMatch,
+  reason: 'time_expired' | 'gift_reached',
+): MatchFinished | undefined {
+  if (match.result) return;
+  match.result =
+    reason === 'time_expired'
+      ? { matchId: match.id, winner: 'saboteur', reason }
+      : { matchId: match.id, winner: 'heist', reason };
+  return match.result;
+}
+export function moveThief(
+  match: CanonicalMatch,
+  playerId: string,
+  direction: Direction,
+  now: number,
+): { error?: ErrorCode; result?: MatchFinished; lockdown?: true } {
+  if (match.result) return { error: 'WRONG_PHASE' };
+  if (now >= match.deadline)
+    return { error: 'WRONG_PHASE', result: finishMatch(match, 'time_expired') };
+  if (match.roles.get(playerId) !== 'thief') return { error: 'FORBIDDEN' };
+  if (now < match.lockdownUntil) return { error: 'LOCKDOWN' };
+  if (now < match.moveReadyAt) return { error: 'COOLDOWN' };
+  const [dx, dy] =
+    steps[['north', 'east', 'south', 'west'].indexOf(direction)]!;
+  const next = { x: match.thief.x + dx, y: match.thief.y + dy };
+  const tile = match.map.tiles[next.y]?.[next.x];
+  if (!tile || tile === 'wall' || isLockedDoor(match, next.x, next.y, now))
+    return { error: 'ACTION_REJECTED' };
+  match.thief = next;
+  match.moveReadyAt = now + match.balance.movementCooldownMs;
+  if (key(next) === key(match.map.gift))
+    return { result: finishMatch(match, 'gift_reached') };
+  const trap = match.traps.findIndex(
+    (trap) => key(trap) === key(next) && (trap.disabledUntil ?? 0) <= now,
+  );
+  if (trap !== -1) {
+    match.traps.splice(trap, 1);
+    match.lockdownUntil = now + FOUR_PLAYER_RULES.lockdownDurationMs;
+    return { lockdown: true };
+  }
+  return {};
 }
