@@ -352,6 +352,51 @@ async function fullRoom() {
   }
   return { members, room };
 }
+test('sparse map fails without snapshots and preserves lobby for valid retry', async () => {
+  const rows: string[] = [...MAZE_ROWS];
+  delete rows[0];
+  server = createLobbyServer(() => clock, { rows });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const { members, room } = await fullRoom();
+  const snapshots: unknown[] = [];
+  for (const member of members)
+    member.on('match:state', (state) => snapshots.push(state));
+  expect(await request(members[0]!, 'match:start', { requestId: 2 })).toEqual({
+    ok: false,
+    requestId: 2,
+    code: 'INTERNAL_ERROR',
+  });
+  // ACK barriers on every connection drain any earlier match:state packets.
+  for (let index = 0; index < members.length; index++) {
+    const id = index === 0 ? 3 : 2;
+    expect(
+      await request(members[index]!, 'room:create', {
+        requestId: id,
+        displayName: 'Existing',
+      }),
+    ).toEqual({ ok: false, requestId: id, code: 'ALREADY_IN_ROOM' });
+  }
+  expect(snapshots).toEqual([]);
+  const lobbyUpdate = once(members[0]!, 'lobby:state');
+  await request(members[3]!, 'room:leave', { requestId: 3 });
+  expect(((await lobbyUpdate)[0] as LobbyState).players).toHaveLength(3);
+  const joined = once(members[3]!, 'lobby:state');
+  await request(members[3]!, 'room:join', {
+    requestId: 4,
+    roomCode: room.lobby.roomCode,
+    displayName: 'Again',
+  });
+  await joined;
+  rows[0] = MAZE_ROWS[0];
+  const started = members.map((member) => once(member, 'match:state'));
+  expect(await request(members[0]!, 'match:start', { requestId: 4 })).toEqual({
+    ok: true,
+    requestId: 4,
+  });
+  await Promise.all(started);
+  expect(snapshots).toHaveLength(4);
+});
 test('host starts exactly four roles after ACK; repeat, forged and late join requests reject', async () => {
   const { members, room } = await fullRoom();
   const host = members[0]!;

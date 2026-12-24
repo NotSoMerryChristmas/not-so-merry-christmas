@@ -40,11 +40,19 @@ export interface MatchOptions {
 }
 
 export function parseMap(rows: readonly string[]): PrivateMap {
-  if (
-    rows.length !== 21 ||
-    rows.some((row) => row.length !== 21 || /[^#.DG]/u.test(row))
-  )
+  if (!Array.isArray(rows) || rows.length !== 21)
     throw new Error('Invalid map');
+  // Array iteration methods skip holes; validate every required own index first.
+  for (let y = 0; y < 21; y++) {
+    const row = rows[y];
+    if (
+      !Object.hasOwn(rows, y) ||
+      typeof row !== 'string' ||
+      row.length !== 21 ||
+      /[^#.DG]/u.test(row)
+    )
+      throw new Error('Invalid map');
+  }
   const doors: PrivateMap['doors'] = [];
   const gifts: Position[] = [];
   const tiles = rows.map((row, y) =>

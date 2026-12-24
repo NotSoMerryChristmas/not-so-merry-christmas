@@ -9,6 +9,29 @@ import {
 import { MAZE_ROWS } from './maze.js';
 const ids = ['a', 'b', 'c', 'd'];
 const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
+
+test.each(Array.from({ length: 21 }, (_, index) => index))(
+  'rejects sparse map row %i',
+  (index) => {
+    const rows: string[] = [...MAZE_ROWS];
+    delete rows[index];
+    expect(() => parseMap(rows)).toThrow('Invalid map');
+  },
+);
+
+test.each([
+  undefined,
+  null,
+  '',
+  123,
+  '#'.repeat(20),
+  '#'.repeat(22),
+  '?'.repeat(21),
+])('rejects invalid row %s', (row) => {
+  const rows = [...MAZE_ROWS] as unknown[];
+  rows[0] = row;
+  expect(() => parseMap(rows as string[])).toThrow('Invalid map');
+});
 test('authored map is connected, wall-heavy, door-consistent and server-owned', () => {
   const map = parseMap(MAZE_ROWS);
   expect(map.tiles).toHaveLength(21);
