@@ -22,11 +22,10 @@ export function App({ store }: { readonly store: RoomStore }) {
       <h1>
         <span aria-hidden="true">🎄 </span>Not So Merry Christmas
       </h1>
-      {state.error && (
-        <p role="alert" className="error">
-          {state.error}
-        </p>
-      )}
+      {/* Always mounted so screen readers notice when the message appears. */}
+      <div role="alert">
+        {state.error && <p className="error">{state.error}</p>}
+      </div>
       {state.session ? (
         <Lobby
           session={state.session}
