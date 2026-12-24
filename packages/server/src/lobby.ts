@@ -1,6 +1,9 @@
 import {
   initializeMatch,
   initialState,
+  projectState,
+  moveThief,
+  finishMatch,
   type CanonicalMatch,
   type MatchOptions,
 } from './match.js';
@@ -14,6 +17,7 @@ import {
   type ServerToClientEvents,
   type LobbyState,
   type ErrorCode,
+  type MatchFinished,
 } from '@nsmc/shared';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -37,11 +41,19 @@ const joinRequest = createRequest.extend({
   roomCode: z.string().regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/),
 });
 const leaveRequest = z.strictObject({ requestId });
+const moveRequest = leaveRequest.extend({
+  direction: z.enum(['north', 'east', 'south', 'west']),
+});
+const scheduleSnapshots = (tick: () => void) => {
+  const timer = setInterval(tick, FOUR_PLAYER_RULES.snapshotIntervalMs);
+  return () => clearInterval(timer);
+};
 
-/** Room lifecycle and atomic match initialization; no live gameplay handlers. */
+/** Server-authoritative room lifecycle, movement and recipient snapshots. */
 export function createLobbyServer(
   now: () => number = () => performance.now(),
   matchOptions: MatchOptions = {},
+  schedule: (tick: () => void) => () => void = scheduleSnapshots,
 ) {
   const http = createServer();
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
@@ -51,7 +63,34 @@ export function createLobbyServer(
   const rooms = new Map<string, Member[]>();
   const memberships = new Map<string, string>();
   const matches = new Map<string, CanonicalMatch>();
-  const finished = new Set<string>();
+  const snapshotStops = new Map<string, () => void>();
+  function stopSnapshots(code: string) {
+    snapshotStops.get(code)?.();
+    snapshotStops.delete(code);
+  }
+  function sendSnapshots(code: string) {
+    const match = matches.get(code);
+    if (!match || match.result) return;
+    const time = now();
+    for (const member of rooms.get(code)!)
+      io.to(member.socketId).emit(
+        'match:state',
+        projectState(match, member.playerId, time),
+      );
+  }
+  function terminal(
+    code: string,
+    reason: 'time_expired' | 'gift_reached',
+  ): MatchFinished | undefined {
+    const match = matches.get(code)!;
+    const result = finishMatch(match, reason);
+    if (result) stopSnapshots(code);
+    return result;
+  }
+  function sendResult(code: string, result: MatchFinished) {
+    for (const member of rooms.get(code) ?? [])
+      io.to(member.socketId).emit('match:finished', result);
+  }
   function lobby(roomCode: string): LobbyState {
     const members = rooms.get(roomCode)!;
     return {
@@ -84,16 +123,12 @@ export function createLobbyServer(
     const code = memberships.get(socketId)!;
     const match = matches.get(code);
     const members = [...rooms.get(code)!];
-    const expired = match && !finished.has(code) && now() >= match.deadline;
-    if (expired) finished.add(code);
-    const result = match
-      ? {
-          matchId: match.id,
-          winner: 'saboteur' as const,
-          reason: 'time_expired' as const,
-        }
-      : undefined;
-    if (match && !finished.has(code)) {
+    const result =
+      match && !match.result && now() >= match.deadline
+        ? terminal(code, 'time_expired')
+        : undefined;
+    if (match && !match.result) {
+      stopSnapshots(code);
       for (const member of members) memberships.delete(member.socketId);
       rooms.delete(code);
       matches.delete(code);
@@ -107,10 +142,10 @@ export function createLobbyServer(
     remove(socketId);
     if (!rooms.has(code)) {
       matches.delete(code);
-      finished.delete(code);
+      stopSnapshots(code);
     }
     return () => {
-      if (expired && result)
+      if (result)
         for (const member of members)
           io.to(member.socketId).emit('match:finished', result);
       if (voluntary)
@@ -127,6 +162,7 @@ export function createLobbyServer(
       'room:join',
       'room:leave',
       'match:start',
+      'thief:move',
     ] as const) {
       socket.on(event, (...args: unknown[]) => {
         // Socket.IO appends its ACK after all wire arguments, including when payload is absent.
@@ -170,10 +206,39 @@ export function createLobbyServer(
             ? createRequest
             : event === 'room:join'
               ? joinRequest
-              : leaveRequest;
+              : event === 'thief:move'
+                ? moveRequest
+                : leaveRequest;
         const result = schema.safeParse(payload);
         if (!result.success) {
           fail('INVALID_REQUEST');
+          return;
+        }
+        if (event === 'thief:move') {
+          const code = memberships.get(socket.id);
+          if (!code) {
+            fail('NOT_IN_ROOM');
+            return;
+          }
+          const match = matches.get(code);
+          if (!match || match.result) {
+            fail('WRONG_PHASE');
+            return;
+          }
+          const member = rooms
+            .get(code)!
+            .find((member) => member.socketId === socket.id)!;
+          const outcome = moveThief(
+            match,
+            member.playerId,
+            (result.data as z.infer<typeof moveRequest>).direction,
+            time,
+          );
+          if (outcome.result) stopSnapshots(code);
+          if (outcome.error) fail(outcome.error);
+          else ack({ ok: true, requestId: id });
+          if (outcome.result) sendResult(code, outcome.result);
+          else if (outcome.lockdown) sendSnapshots(code);
           return;
         }
         if (event === 'match:start') {
@@ -218,6 +283,12 @@ export function createLobbyServer(
           ack({ ok: true, requestId: id });
           members.forEach((member, index) =>
             io.to(member.socketId).emit('match:state', snapshots[index]!),
+          );
+          snapshotStops.set(
+            code,
+            schedule(() => {
+              if (matches.get(code) === prepared) sendSnapshots(code);
+            }),
           );
           return;
         }
@@ -278,8 +349,9 @@ export function createLobbyServer(
     http,
     io,
     close: () =>
-      new Promise<void>((resolve, reject) =>
-        io.close((error) => (error ? reject(error) : resolve())),
-      ),
+      new Promise<void>((resolve, reject) => {
+        for (const code of snapshotStops.keys()) stopSnapshots(code);
+        io.close((error) => (error ? reject(error) : resolve()));
+      }),
   };
 }

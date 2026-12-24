@@ -1,4 +1,4 @@
-# Server match initialization
+# Server match lifecycle and movement
 
 Run from the repository root with Node 24 and the pinned pnpm:
 `npx --yes pnpm@10.34.10 --filter @nsmc/server dev`.
@@ -27,11 +27,39 @@ payloads. Start time/deadline use the server's monotonic clock.
 Before the deadline, a playing departure cancels the entire room. A departure at
 or after the deadline first commits one timeout result, then performs finished
 departure: survivors retain results, voluntary leaver receives room:closed, and
-the last departure deletes the room. This limited deadline resolution is included
-for contract-correct leave/disconnect only. There is no automatic expiry, movement,
-periodic snapshot, ability, or gift victory implementation yet (#11/#12).
+the last departure deletes the room. Movement uses the same idempotent terminal
+transition: expiry is resolved before role/action checks, and gift arrival before
+the deadline ends the match immediately. ACKs precede terminal events; no playing
+snapshot follows a result.
+
+`thief:move` strictly validates one cardinal direction and the connection-owned
+role, phase, lockdown, movement cooldown, bounds, walls and locked doors. Rejections
+do not consume gameplay cooldown or mutate position. Clients cannot submit position,
+role, membership or timing claims. Cooldowns and door/trap durations are monotonic
+server timestamps, projected as nonnegative rounded-up remaining milliseconds.
+
+Entering an active trap consumes it and starts the confirmed non-stacking 10-second
+heist lockdown. All heist snapshots become only the locked envelope, without timer,
+world or cooldown fields; Saboteur remains active. Movement is blocked until expiry.
+At the next fixed snapshot after expiry, a fresh authorized view replaces the locked
+one. Disabled traps do not trigger or get consumed until active again.
+
+Each playing room sends recipient-specific allowlisted snapshots every 100 ms,
+including unchanged static views; hidden changes never schedule extra notifications.
+The exceptions are initial state and immediate trap-lockdown transitions. Snapshot
+timers stop on result, cancellation, last departure and server shutdown. Timer
+callbacks are tied to their originating match. No canonical object is serialized.
+
+Automatic expiry, Operator/Saboteur abilities, dynamic placement and door locking
+remain #12. This server supports only the existing lobby/start events and movement.
+It has no periodic deadline-result resolver; timeout is currently discovered by a
+movement request or leave/disconnect. Shared DTOs and the authored map are unchanged.
 
 Run the root typecheck/test/lint/format checks from README. Vitest uses actual
 Socket.IO clients to exercise startup, private role payloads, rejected requests,
-atomic failure/retry and departure ordering; pure map tests cover initialization
-and route safety. These tests do not claim live gameplay or browser integration.
+atomic failure/retry, movement/projections, lockdown/recovery and terminal ordering.
+Tests inject a monotonic clock and optionally a cancellable snapshot scheduler;
+the default scheduler is separately checked at 99/100/300 ms using fake intervals
+while real Socket.IO networking remains active. Paired private fixtures verify
+hidden-change noninterference with authorized positive controls. No test claims
+complete abilities, automatic expiry, or browser/Phaser integration.

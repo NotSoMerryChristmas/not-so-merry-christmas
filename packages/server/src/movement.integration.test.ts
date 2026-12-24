@@ -1,0 +1,362 @@
+import { once as nodeOnce } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { afterEach, expect, test, vi } from 'vitest';
+import { io, type Socket } from 'socket.io-client';
+import {
+  DEFAULT_BALANCE,
+  type MatchState,
+  type RoomJoined,
+  type Direction,
+  type Position,
+} from '@nsmc/shared';
+import { createLobbyServer } from './lobby.js';
+import { reachablePaths, parseMap } from './match.js';
+import { MAZE_ROWS } from './maze.js';
+
+let clock = 0;
+let server: ReturnType<typeof createLobbyServer>;
+const clients: Socket[] = [];
+const ticks = new Set<() => void>();
+const states = new Map<Socket, MatchState[]>();
+const counters = new Map<Socket, number>();
+afterEach(async () => {
+  for (const c of clients) c.disconnect();
+  clients.length = 0;
+  if (server?.http.listening) await server.close();
+  ticks.clear();
+  states.clear();
+  counters.clear();
+  vi.useRealTimers();
+  clock = 0;
+});
+function event<T>(client: Socket, name: string): Promise<T> {
+  return new Promise((resolve) => client.once(name, resolve));
+}
+async function connect() {
+  const c = io(
+    `http://127.0.0.1:${(server.http.address() as AddressInfo).port}`,
+    { reconnection: false, forceNew: true },
+  );
+  clients.push(c);
+  states.set(c, []);
+  c.on('match:state', (s) => states.get(c)!.push(s));
+  await event(c, 'connect');
+  return c;
+}
+async function request(
+  c: Socket,
+  name: string,
+  payload: Record<string, unknown> = {},
+) {
+  const id = (counters.get(c) ?? 0) + 1;
+  counters.set(c, id);
+  return c.timeout(2000).emitWithAck(name, { requestId: id, ...payload });
+}
+async function setup(realSchedule = false) {
+  server = createLobbyServer(
+    () => clock,
+    { pick: () => 0 },
+    realSchedule
+      ? undefined
+      : (tick) => {
+          ticks.add(tick);
+          return () => ticks.delete(tick);
+        },
+  );
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const host = await connect();
+  const joined = event<RoomJoined>(host, 'room:joined');
+  await request(host, 'room:create', { displayName: 'Host' });
+  const room = await joined;
+  for (let i = 0; i < 3; i++) {
+    const c = await connect();
+    const lobby = event(c, 'lobby:state');
+    await request(c, 'room:join', {
+      roomCode: room.lobby.roomCode,
+      displayName: `P${i}`,
+    });
+    await lobby;
+  }
+  const starts = clients.map((c) => event<MatchState>(c, 'match:state'));
+  await request(host, 'match:start');
+  await Promise.all(starts);
+  const thief = clients.find((c) => states.get(c)![0]!.role === 'thief')!;
+  const saboteur = clients.find((c) => states.get(c)![0]!.role === 'saboteur')!;
+  const view = states.get(saboteur)![0]!.view;
+  if (view.kind !== 'saboteur') throw new Error('Wrong role');
+  return { host, thief, saboteur, view };
+}
+async function barrier() {
+  for (const c of clients.filter((c) => c.connected))
+    await request(c, 'room:create', { displayName: 'Existing' });
+}
+async function tick(time: number) {
+  clock = time;
+  for (const fn of ticks) fn();
+  await barrier();
+}
+function latest(c: Socket) {
+  return states.get(c)!.at(-1)!;
+}
+function direction(from: Position, to: Position): Direction {
+  return to.x > from.x
+    ? 'east'
+    : to.x < from.x
+      ? 'west'
+      : to.y > from.y
+        ? 'south'
+        : 'north';
+}
+test('real Thief connection moves exactly one tile in all four cardinal directions', async () => {
+  const { thief, saboteur, view } = await setup();
+  const start = view.thiefPosition;
+  const moves: [Direction, Position][] = [
+    ['east', { x: start.x + 1, y: start.y }],
+    ['west', start],
+    ['south', { x: start.x, y: start.y + 1 }],
+    ['north', start],
+  ];
+  for (let index = 0; index < moves.length; index++) {
+    clock = index * 1000;
+    const [move, position] = moves[index]!;
+    expect((await request(thief, 'thief:move', { direction: move })).ok).toBe(
+      true,
+    );
+    await tick(clock);
+    const state = latest(saboteur);
+    if (state.view.kind !== 'saboteur') throw new Error('Wrong role');
+    expect(state.view.thiefPosition).toEqual(position);
+  }
+});
+test('movement uses shared request validation/role/phase/ID rules and live projections replace views', async () => {
+  const { host, thief, saboteur, view } = await setup();
+  const beforeRejected = structuredClone(latest(saboteur));
+  expect(
+    (await request(thief, 'thief:move', { direction: 'north' })).code,
+  ).toBe('ACTION_REJECTED');
+  await tick(0);
+  expect(latest(saboteur)).toEqual(beforeRejected);
+  const other = clients.find((c) => c !== thief)!;
+  expect((await request(other, 'thief:move', { direction: 'east' })).code).toBe(
+    'FORBIDDEN',
+  );
+  expect(
+    (await request(thief, 'thief:move', { direction: 'diagonal' })).code,
+  ).toBe('INVALID_REQUEST');
+  expect(
+    (
+      await request(thief, 'thief:move', {
+        direction: 'east',
+        x: 2,
+        role: 'thief',
+      })
+    ).code,
+  ).toBe('INVALID_REQUEST');
+  const same = counters.get(thief)!;
+  expect(
+    (
+      await thief
+        .timeout(2000)
+        .emitWithAck('thief:move', { requestId: same, direction: 'east' })
+    ).code,
+  ).toBe('STALE_REQUEST');
+  const outsider = await connect();
+  expect(
+    (await request(outsider, 'thief:move', { direction: 'east' })).code,
+  ).toBe('NOT_IN_ROOM');
+  await request(outsider, 'room:create', { displayName: 'Own' });
+  expect(
+    (await request(outsider, 'thief:move', { direction: 'east' })).code,
+  ).toBe('WRONG_PHASE');
+  const map = parseMap(MAZE_ROWS);
+  const path = reachablePaths(map, view.thiefPosition).get(
+    `${view.gift.x},${view.gift.y}`,
+  )!;
+  const navigator = clients.find((c) => latest(c)?.role === 'navigator')!;
+  const before = structuredClone(latest(navigator));
+  const order: string[] = [];
+  thief.on('match:state', () => order.push('state'));
+  const pending = new Promise<void>((resolve) =>
+    thief.emit(
+      'thief:move',
+      {
+        requestId: (counters.get(thief) ?? 0) + 1,
+        direction: direction(path[0]!, path[1]!),
+      },
+      () => {
+        order.push('ack');
+        resolve();
+      },
+    ),
+  );
+  counters.set(thief, (counters.get(thief) ?? 0) + 1);
+  await pending;
+  expect(order).toEqual(['ack']);
+  await tick(100);
+  expect(order).toEqual(['ack', 'state']);
+  const after = latest(saboteur);
+  if (after.view.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(after.view.thiefPosition).toEqual(path[1]);
+  const navAfter = latest(navigator);
+  expect({ ...navAfter, remainingMs: 600000 }).toEqual(before);
+  expect(
+    (
+      await request(thief, 'thief:move', {
+        direction: direction(path[1]!, path[0]!),
+      })
+    ).code,
+  ).toBe('COOLDOWN');
+  clock = 1000;
+  expect(
+    (
+      await request(thief, 'thief:move', {
+        direction: direction(path[1]!, path[0]!),
+      })
+    ).ok,
+  ).toBe(true);
+  await request(host, 'room:leave');
+  expect(ticks.size).toBe(0);
+  const count = states.get(thief)!.length;
+  await tick(2000);
+  expect(states.get(thief)).toHaveLength(count);
+});
+test('real default scheduler sends at 100ms cadence and is cleared on server close', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const { thief } = await setup(true);
+  const count = states.get(thief)!.length;
+  clock = 99;
+  vi.advanceTimersByTime(99);
+  await barrier();
+  expect(states.get(thief)).toHaveLength(count);
+  clock = 100;
+  vi.advanceTimersByTime(1);
+  await barrier();
+  expect(states.get(thief)).toHaveLength(count + 1);
+  clock = 300;
+  vi.advanceTimersByTime(200);
+  await barrier();
+  expect(states.get(thief)).toHaveLength(count + 3);
+  await server.close();
+  expect(vi.getTimerCount()).toBe(0);
+});
+test('trap entry locks every heist view, recovery is fresh, gift emits one terminal result and stops snapshots', async () => {
+  const { thief, saboteur, view } = await setup();
+  const map = parseMap(MAZE_ROWS);
+  let position = { ...view.thiefPosition };
+  let time = 0;
+  const trap = view.traps[0]!;
+  const trapPath = reachablePaths(
+    map,
+    position,
+    new Set([
+      `${view.gift.x},${view.gift.y}`,
+      ...view.traps.slice(1).map((p) => `${p.x},${p.y}`),
+    ]),
+  ).get(`${trap.x},${trap.y}`)!;
+  expect(trapPath).toBeDefined();
+  for (const point of trapPath.slice(1)) {
+    clock = time;
+    expect(
+      (
+        await request(thief, 'thief:move', {
+          direction: direction(position, point),
+        })
+      ).ok,
+    ).toBe(true);
+    position = point;
+    time += 1000;
+  }
+  await barrier();
+  const triggerAt = time - 1000;
+  for (const c of clients) {
+    const s = latest(c);
+    if (s.role !== 'saboteur')
+      expect(s).toEqual({
+        matchId: s.matchId,
+        phase: 'playing',
+        role: s.role,
+        view: { kind: 'locked' },
+      });
+  }
+  const sab = latest(saboteur);
+  if (sab.view.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(sab.view.traps).toHaveLength(2);
+  clock = triggerAt + 9999;
+  expect(
+    (await request(thief, 'thief:move', { direction: 'north' })).code,
+  ).toBe('LOCKDOWN');
+  await tick(triggerAt + 10000);
+  expect(latest(thief).view.kind).toBe('thief');
+  time = clock;
+  const giftPath = reachablePaths(
+    map,
+    position,
+    new Set(view.traps.slice(1).map((p) => `${p.x},${p.y}`)),
+  ).get(`${view.gift.x},${view.gift.y}`)!;
+  const results: unknown[] = [];
+  for (const c of clients) c.on('match:finished', (r) => results.push(r));
+  const order: string[] = [];
+  thief.on('match:finished', () => order.push('finish'));
+  for (const point of giftPath.slice(1)) {
+    clock = time;
+    const id = (counters.get(thief) ?? 0) + 1;
+    counters.set(thief, id);
+    await new Promise<void>((resolve) =>
+      thief.emit(
+        'thief:move',
+        { requestId: id, direction: direction(position, point) },
+        () => {
+          order.push('ack');
+          resolve();
+        },
+      ),
+    );
+    position = point;
+    time += 1000;
+  }
+  await barrier();
+  expect(results).toHaveLength(4);
+  expect(order.slice(-2)).toEqual(['ack', 'finish']);
+  expect(results[0]).toMatchObject({ winner: 'heist', reason: 'gift_reached' });
+  expect(ticks.size).toBe(0);
+  const count = states.get(thief)!.length;
+  await tick(time + 1000);
+  expect(states.get(thief)).toHaveLength(count);
+  await request(clients[0]!, 'room:leave');
+  await barrier();
+  expect(results).toHaveLength(4);
+});
+test('movement at deadline resolves timeout before role/action and shares single result with departure', async () => {
+  const { host, thief } = await setup();
+  clock = DEFAULT_BALANCE.matchDurationMs;
+  const results: unknown[] = [];
+  for (const c of clients) c.on('match:finished', (r) => results.push(r));
+  await tick(clock);
+  expect(results).toEqual([]); // Automatic expiry remains #12; an action discovers it here.
+  const order: string[] = [];
+  host.on('match:finished', () => order.push('finish'));
+  const response = await new Promise<{ code: string }>((resolve) =>
+    host.emit(
+      'thief:move',
+      { requestId: (counters.get(host) ?? 0) + 1, direction: 'east' },
+      (value: { code: string }) => {
+        order.push('ack');
+        resolve(value);
+      },
+    ),
+  );
+  counters.set(host, (counters.get(host) ?? 0) + 1);
+  expect(response.code).toBe('WRONG_PHASE');
+  await barrier();
+  expect(order).toEqual(['ack', 'finish']);
+  expect(results).toHaveLength(4);
+  expect(results[0]).toMatchObject({
+    winner: 'saboteur',
+    reason: 'time_expired',
+  });
+  expect(ticks.size).toBe(0);
+  await request(thief, 'room:leave');
+  await barrier();
+  expect(results).toHaveLength(4);
+});

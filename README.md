@@ -81,10 +81,11 @@ npx --yes pnpm@10.34.10 --filter @nsmc/server dev
 This uses the existing Vite tooling to bundle the server/shared TypeScript, then
 starts Node at `http://127.0.0.1:3001`. Stop with Ctrl+C; restart after edits.
 Set `PORT` in your shell to use another port. No browser UI or health page exists
-yet. The server supports `match:start`, `room:create`, `room:join`, and
+yet. The server supports `thief:move`, `match:start`, `room:create`, `room:join`, and
 `room:leave`; use the exact ACK/event contracts in docs/CONTRACTS.md. See the
 [server notes](packages/server/README.md) for map format, initialization and
-departure behavior. Live gameplay is not implemented yet. Rooms are memory-only;
+departure behavior. Server movement/projections and trap/gift transitions are available;
+abilities and automatic timer expiry remain in #12. Rooms are memory-only;
 restart loses all memberships. No reconnect recovery or accounts are provided.
 
 The server is bound to loopback for local development; remote browser deployment
@@ -92,7 +93,8 @@ and cross-origin configuration remain outside this issue. Tests use real
 Socket.IO clients on ephemeral loopback ports with automatic reconnection disabled.
 Run `npx --yes pnpm@10.34.10 test` to verify creation/joining, capacity, strict
 payloads, identity, request IDs/rate limiting, ACK ordering, host transfer, leave,
-and disconnect. These tests cover lobby behavior, not gameplay information safety.
+and disconnect, plus server movement, projections, lockdown and terminal results.
+Browser integration and the full gameplay loop remain incomplete.
 
 ## Development Team
 
