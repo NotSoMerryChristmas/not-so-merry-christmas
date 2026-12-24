@@ -12,6 +12,7 @@ import {
 import { createLobbyServer } from './lobby.js';
 import { reachablePaths, parseMap } from './match.js';
 import { MAZE_ROWS } from './maze.js';
+import type { MatchOptions } from './match.js';
 
 let clock = 0;
 let server: ReturnType<typeof createLobbyServer>;
@@ -27,6 +28,7 @@ afterEach(async () => {
   states.clear();
   counters.clear();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   clock = 0;
 });
 function event<T>(client: Socket, name: string): Promise<T> {
@@ -52,16 +54,21 @@ async function request(
   counters.set(c, id);
   return c.timeout(2000).emitWithAck(name, { requestId: id, ...payload });
 }
-async function setup(realSchedule = false) {
+async function setup(
+  realSchedule = false,
+  options: MatchOptions = {},
+  deadlineSchedule?: (expire: () => void, delay: number) => () => void,
+) {
   server = createLobbyServer(
     () => clock,
-    { pick: () => 0 },
+    { pick: () => 0, ...options },
     realSchedule
       ? undefined
       : (tick) => {
           ticks.add(tick);
           return () => ticks.delete(tick);
         },
+    deadlineSchedule,
   );
   server.http.listen(0, '127.0.0.1');
   await nodeOnce(server.http, 'listening');
@@ -241,7 +248,11 @@ test('real default scheduler sends at 100ms cadence and is cleared on server clo
   expect(vi.getTimerCount()).toBe(0);
 });
 test('trap entry locks every heist view, recovery is fresh, gift emits one terminal result and stops snapshots', async () => {
-  const { thief, saboteur, view } = await setup();
+  let expire: (() => void) | undefined;
+  const { thief, saboteur, view } = await setup(false, {}, (callback) => {
+    expire = callback;
+    return () => {};
+  });
   const map = parseMap(MAZE_ROWS);
   let position = { ...view.thiefPosition };
   let time = 0;
@@ -326,14 +337,16 @@ test('trap entry locks every heist view, recovery is fresh, gift emits one termi
   await request(clients[0]!, 'room:leave');
   await barrier();
   expect(results).toHaveLength(4);
+  clock = DEFAULT_BALANCE.matchDurationMs;
+  expire!();
+  await barrier();
+  expect(results).toHaveLength(4);
 });
 test('movement at deadline resolves timeout before role/action and shares single result with departure', async () => {
   const { host, thief } = await setup();
   clock = DEFAULT_BALANCE.matchDurationMs;
   const results: unknown[] = [];
   for (const c of clients) c.on('match:finished', (r) => results.push(r));
-  await tick(clock);
-  expect(results).toEqual([]); // Automatic expiry remains #12; an action discovers it here.
   const order: string[] = [];
   host.on('match:finished', () => order.push('finish'));
   const response = await new Promise<{ code: string }>((resolve) =>
@@ -359,4 +372,237 @@ test('movement at deadline resolves timeout before role/action and shares single
   await request(thief, 'room:leave');
   await barrier();
   expect(results).toHaveLength(4);
+});
+
+const abilityRows = Array.from({ length: 21 }, (_, y) =>
+  Array.from({ length: 21 }, (_, x) =>
+    x === 0 || x === 20 || y === 0 || y === 20
+      ? '#'
+      : x === 19 && y === 19
+        ? 'G'
+        : x === 3 && y === 1
+          ? 'D'
+          : '.',
+  ).join(''),
+);
+test('real clients validate all abilities and project durations without extra notifications', async () => {
+  let expire: (() => void) | undefined;
+  const { thief, saboteur, view } = await setup(
+    false,
+    { rows: abilityRows },
+    (callback) => {
+      expire = callback;
+      return () => {};
+    },
+  );
+  const operator = clients.find((c) => latest(c).role === 'operator')!;
+  const navigator = clients.find((c) => latest(c).role === 'navigator')!;
+  const outsider = await connect();
+  await request(outsider, 'room:create', { displayName: 'Own' });
+  for (const [name, payload] of [
+    ['operator:disable', {}],
+    ['saboteur:place-trap', { position: { x: 1, y: 1 } }],
+    ['saboteur:lock-door', { doorId: 'door-3-1' }],
+  ] as const) {
+    expect((await request(outsider, name, payload)).code).toBe('WRONG_PHASE');
+    expect((await request(navigator, name, payload)).code).toBe('FORBIDDEN');
+    expect(
+      (await request(saboteur, name, { ...payload, role: 'saboteur' })).code,
+    ).toBe('INVALID_REQUEST');
+  }
+  expect(
+    (
+      await request(saboteur, 'saboteur:place-trap', {
+        position: { x: 1.5, y: 2 },
+      })
+    ).code,
+  ).toBe('INVALID_REQUEST');
+  expect(
+    (await request(saboteur, 'saboteur:lock-door', { doorId: '' })).code,
+  ).toBe('INVALID_REQUEST');
+  const initialCounts = clients.map((c) => states.get(c)!.length);
+  expect(await request(operator, 'operator:disable')).toEqual({
+    ok: true,
+    requestId: counters.get(operator),
+  }); // empty range still consumes cooldown
+  expect((await request(operator, 'operator:disable')).code).toBe('COOLDOWN');
+  expect(
+    (
+      await request(saboteur, 'saboteur:place-trap', {
+        position: { x: 2, y: 3 },
+      })
+    ).code,
+  ).toBe('ACTION_REJECTED'); // full capacity
+  expect(
+    await request(saboteur, 'saboteur:lock-door', { doorId: 'door-3-1' }),
+  ).toEqual({ ok: true, requestId: counters.get(saboteur) });
+  expect(clients.map((c) => states.get(c)!.length)).toEqual(initialCounts);
+  await tick(100);
+  const sb = latest(saboteur);
+  if (sb.view.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(sb.view.doors[0]!.lockedRemainingMs).toBe(4900);
+  expect(latest(navigator).view).toEqual(
+    view.kind === 'saboteur'
+      ? { kind: 'navigator', map: view.map, gift: view.gift }
+      : {},
+  );
+  await tick(5000);
+  const opened = latest(saboteur);
+  if (opened.view.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(opened.view.doors[0]!.lockedRemainingMs).toBe(0);
+  clock = 10000;
+  expect((await request(thief, 'thief:move', { direction: 'south' })).ok).toBe(
+    true,
+  );
+  clock = 11000;
+  expect((await request(thief, 'thief:move', { direction: 'east' })).ok).toBe(
+    true,
+  );
+  await tick(11000);
+  const detection = latest(operator);
+  if (detection.view.kind !== 'operator') throw new Error('Wrong role');
+  expect(detection.view.trapDirections).toContain('E');
+  expect(await request(operator, 'operator:disable')).toEqual({
+    ok: true,
+    requestId: counters.get(operator),
+  });
+  await tick(11100);
+  const disabled = latest(saboteur);
+  if (disabled.view.kind !== 'saboteur') throw new Error('Wrong role');
+  expect(
+    disabled.view.traps.find((t) => t.x === 3 && t.y === 2)
+      ?.disabledRemainingMs,
+  ).toBe(4900);
+  clock = 12000;
+  expect((await request(thief, 'thief:move', { direction: 'east' })).ok).toBe(
+    true,
+  );
+  await tick(12000);
+  expect(latest(thief).view.kind).toBe('thief');
+  clock = 13000;
+  await request(thief, 'thief:move', { direction: 'west' });
+  clock = 16000;
+  expect((await request(thief, 'thief:move', { direction: 'east' })).ok).toBe(
+    true,
+  );
+  await barrier();
+  expect(latest(operator).view).toEqual({ kind: 'locked' });
+  expect((await request(operator, 'operator:disable')).code).toBe('LOCKDOWN');
+  expect(
+    await request(saboteur, 'saboteur:place-trap', {
+      position: { x: 1, y: 1 },
+    }),
+  ).toEqual({ ok: true, requestId: counters.get(saboteur) });
+  expect(
+    await request(saboteur, 'saboteur:lock-door', { doorId: 'door-3-1' }),
+  ).toEqual({ ok: true, requestId: counters.get(saboteur) });
+  await tick(16100);
+  for (const c of [thief, operator, navigator])
+    expect(latest(c).view).toEqual({ kind: 'locked' });
+  const finished = clients
+    .filter((c) => c !== outsider)
+    .map((c) => event(c, 'match:finished'));
+  clock = DEFAULT_BALANCE.matchDurationMs;
+  expire!();
+  for (const result of await Promise.all(finished))
+    expect(result).toMatchObject({
+      winner: 'saboteur',
+      reason: 'time_expired',
+    });
+  expect(ticks.size).toBe(0);
+});
+
+test('automatic deadline fires without requests, cleans timers and ignores cancelled callbacks', async () => {
+  const timers: { expire: () => void; delay: number; cancelled: boolean }[] =
+    [];
+  const { host, thief } = await setup(
+    false,
+    { balance: { ...DEFAULT_BALANCE, matchDurationMs: 51 } },
+    (expire, delay) => {
+      const timer = { expire, delay, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+  );
+  expect(timers[0]!.delay).toBe(51);
+  const results = clients.map((c) => event(c, 'match:finished'));
+  clock = 50;
+  timers[0]!.expire();
+  expect(timers[1]!.delay).toBe(1); // early delivery is re-armed against monotonic time
+  clock = 51;
+  timers[1]!.expire();
+  for (const result of await Promise.all(results))
+    expect(result).toMatchObject({
+      winner: 'saboteur',
+      reason: 'time_expired',
+    });
+  expect(timers[1]!.cancelled).toBe(true);
+  expect(ticks.size).toBe(0);
+  const count = states.get(thief)!.length;
+  await tick(100);
+  expect(states.get(thief)).toHaveLength(count);
+  expect((await request(thief, 'operator:disable')).code).toBe('WRONG_PHASE');
+  await request(host, 'room:leave');
+  timers[0]!.expire();
+  timers[1]!.expire();
+  await barrier();
+  expect(states.get(thief)).toHaveLength(count);
+});
+
+test('deadline timer is cancelled on shutdown and cancellation; stale callback cannot end a new match', async () => {
+  const timers: { expire: () => void; cancelled: boolean }[] = [];
+  const { host } = await setup(false, {}, (expire) => {
+    const timer = { expire, cancelled: false };
+    timers.push(timer);
+    return () => {
+      timer.cancelled = true;
+    };
+  });
+  await request(host, 'room:leave');
+  expect(timers[0]!.cancelled).toBe(true);
+  expect(ticks.size).toBe(0);
+  const joined = event<RoomJoined>(host, 'room:joined');
+  await request(host, 'room:create', { displayName: 'Again' });
+  const room = await joined;
+  for (const c of clients.slice(1)) {
+    const lobby = event(c, 'lobby:state');
+    await request(c, 'room:join', {
+      displayName: 'Again',
+      roomCode: room.lobby.roomCode,
+    });
+    await lobby;
+  }
+  clock = 100;
+  const started = clients.map((c) => event(c, 'match:state'));
+  await request(host, 'match:start');
+  await Promise.all(started);
+  const results: unknown[] = [];
+  for (const c of clients) c.on('match:finished', (r) => results.push(r));
+  clock = 600000;
+  timers[0]!.expire();
+  await barrier();
+  expect(results).toEqual([]);
+  expect(ticks.size).toBe(1);
+  await server.close();
+  expect(timers[1]!.cancelled).toBe(true);
+  expect(ticks.size).toBe(0);
+});
+test('actual default deadline scheduler registers the match duration and finishes idle clients', async () => {
+  const spy = vi.spyOn(globalThis, 'setTimeout');
+  await setup();
+  const call = spy.mock.calls.find(
+    (args) => args[1] === DEFAULT_BALANCE.matchDurationMs,
+  );
+  expect(call).toBeDefined();
+  const finished = clients.map((c) => event(c, 'match:finished'));
+  clock = DEFAULT_BALANCE.matchDurationMs;
+  (call![0] as () => void)();
+  for (const result of await Promise.all(finished))
+    expect(result).toMatchObject({
+      winner: 'saboteur',
+      reason: 'time_expired',
+    });
+  expect(ticks.size).toBe(0);
 });

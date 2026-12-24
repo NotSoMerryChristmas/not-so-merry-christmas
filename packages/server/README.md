@@ -50,10 +50,28 @@ The exceptions are initial state and immediate trap-lockdown transitions. Snapsh
 timers stop on result, cancellation, last departure and server shutdown. Timer
 callbacks are tied to their originating match. No canonical object is serialized.
 
-Automatic expiry, Operator/Saboteur abilities, dynamic placement and door locking
-remain #12. This server supports only the existing lobby/start events and movement.
-It has no periodic deadline-result resolver; timeout is currently discovered by a
-movement request or leave/disconnect. Shared DTOs and the authored map are unchanged.
+`operator:disable` affects installed neighboring traps in the configured Chebyshev
+range, excluding the occupied center. Default disable/cooldown are 5/10 seconds;
+refresh never shortens an existing disable. An empty valid use still consumes
+cooldown. Lockdown blocks Operator actions, while Saboteur remains active.
+
+`saboteur:place-trap` accepts only an empty floor excluding the Thief, gift, doors
+and existing traps. Disabled traps count toward capacity. `saboteur:lock-door`
+rejects unknown, already locked or occupied doors. Placement and locking must leave
+a route to the gift treating every trap (even disabled) and unexpired locked door
+as blocked. Defaults remain shared: placement cooldown 10 seconds, lock duration
+5 seconds and lock cooldown 15 seconds. Failed actions consume no gameplay cooldown.
+Doors reopen logically when their server timestamp expires, without a hidden-change
+notification. All ordinary updates arrive on the fixed snapshot cadence; ability
+ACKs contain no affected counts, targets, IDs or extra information.
+
+A cancellable one-shot timer resolves the monotonic deadline even with idle clients.
+Early timer delivery re-arms for the remaining duration; long delays are capped to
+Node's timer limit and rechecked. Snapshots also resolve an expired deadline before
+emitting state. All gameplay requests and leave/disconnect retain their deadline
+checks, sharing the existing idempotent result transition. Both timers are cancelled
+on terminal result, cancellation and shutdown; stale callbacks check match identity.
+Shared DTOs, defaults and the authored map remain unchanged.
 
 Run the root typecheck/test/lint/format checks from README. Vitest uses actual
 Socket.IO clients to exercise startup, private role payloads, rejected requests,
@@ -62,4 +80,7 @@ Tests inject a monotonic clock and optionally a cancellable snapshot scheduler;
 the default scheduler is separately checked at 99/100/300 ms using fake intervals
 while real Socket.IO networking remains active. Paired private fixtures verify
 hidden-change noninterference with authorized positive controls. No test claims
-complete abilities, automatic expiry, or browser/Phaser integration.
+browser/Phaser integration. Focused ability tests cover safe-route refusal, cooldown
+and duration boundaries, Operator refresh/empty use, lockdown, and strict ACKs.
+The deadline scheduler is injectable for deterministic callback/race/lifecycle
+tests while the default timeout registration is checked with real Socket.IO clients.
