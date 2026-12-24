@@ -1,75 +1,49 @@
 # Roadmap
 
-Status: Planning. Dates and estimates are TBD. See [MVP.md](MVP.md) for release
-scope, [GDD.md](GDD.md) for gameplay, and [CONTRACTS.md](CONTRACTS.md) for readiness.
+## Active hackathon scope
 
-## Sequencing
+Deliver only four-player 3v1. [MVP](MVP.md) defines the approved target;
+[GDD](GDD.md), [Visual Design](VISUAL_DESIGN.md) and [Contracts](CONTRACTS.md)
+distinguish that target from the current implementation. Do not treat new target
+mechanics as implemented because a reference image depicts them.
 
-| Stage | Outcome and dependencies |
-| --- | --- |
-| Engineering foundation | Approved technical boundaries, release scope, contract structure, agent guidance; documentation only |
-| Technical/contract readiness | Shared four-player contract foundation (#6); affected component owners review before dependent implementation |
-| Authorized scaffolding | Establish client/server/shared workspace, exact commands, tests, and CI in separately authorized issue-based tasks |
-| v0.1 — Core Prototype | Rooms/codes, random roles, one maze, valid random spawn, four-player interfaces, movement/visibility, traps/abilities, Saboteur, lockdown, timer/results, placeholder visuals |
-| v0.2 — Feature Complete | Five-player mode, Watcher, guards/distraction, balancing, interface improvements |
-| v1.0 — Release | Original characters, Christmas environments, animations/audio, fixes, playtesting, deployment |
+| Stage                   | Tracked work and prerequisites                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Existing foundation     | Workspace #1, contracts #6, rooms #2, match start #10, movement #11 and abilities/results #12 are merged; UI/Phaser foundations #3/#4 are merged                                               |
+| Integration             | #13 live room/role UI and React/Phaser integration retains its authorized scope; #14 verifies multiplayer information boundaries after its existing prerequisites                              |
+| Target alignment        | Subsequent coordinated work is needed for selected-direction disable, trap removal and 6/10 configuration; top-down rendering and local Navigator tools remain target gaps, not completed work |
+| Four-player validation  | #20 follows #13/#14; four real players verify all roles, transitions, disconnect and privacy                                                                                                   |
+| Deployment              | #21 follows #20; free production setup and four-player smoke test                                                                                                                              |
+| Visual/audio completion | #25 follows #4; #26/#27 follow #13; written design rules override reference inconsistencies                                                                                                    |
+| Final readiness         | #28 follows #21, #25, #26 and #27; four-player regression, balancing, privacy and production smoke tests                                                                                       |
 
-This is dependency direction, not task assignment or authorization to create
-issues, scaffold packages, implement CI, or build gameplay now. Resolve relevant
-GDD/contract TBDs before dependent features; do not block independent work on
-unrelated later decisions.
+The target alignment row records follow-up work, not new implementation issues
+created by this documentation change. Protocol and server/balance changes need a
+separately authorized task and affected-component-owner review before dependent
+implementation. Existing client branches must not be rewritten or expanded silently.
 
-## Proposed responsibilities
+## Responsibilities and coordination
 
-Allocations remain provisional until confirmed by the team.
+- Emir (`EmirKck434`): server/shared contracts, gameplay integration and shared
+  visual direction; review authority and information boundaries.
+- Sena (`SenaBoncuk`): React interfaces, menu/lobby, HUDs, typography and UI effects.
+- Alp (`ibrahimalp126-alt`): Phaser presentation, top-down factory environment,
+  character/environment sprites, animation and visual effects.
+- Yaprak Aslan (`yprq`): mentor.
 
-| Member | GitHub | Proposed responsibility |
-| --- | --- | --- |
-| Mustafa Emir Küçük | EmirKck434 | Backend and multiplayer |
-| Sena Boncuk | SenaBoncuk | Frontend and UI/UX |
-| İbrahim Alp Turan | ibrahimalp126-alt | Game engine and mechanics |
-| Yaprak Aslan | yprq | Mentor |
+Use issue branches, small compatible PRs and frequent integration from the same
+reviewed contract revision. Share contract changes with all affected producers
+and consumers before implementation. Follow [AGENTS.md](../AGENTS.md) and the
+existing Backlog → Ready → In Progress → In Review → Done workflow. Done requires
+acceptance criteria, verification and developer review; self-review is insufficient.
 
-Game engine/mechanics responsibility spans server rules and client presentation;
-it does not transfer authority to Phaser. Coordinate with backend/frontend
-owners at those boundaries. Cross-component contracts require affected owners'
-review before dependent implementation; another developer's PR review is also
-required by the team workflow.
+## Post-hackathon possibilities
 
-## Tracking and release readiness
+#22 five-player mode, #23 guard/Watcher mechanics and #24 five-player UI are
+deferred possibilities only. Preserve their issue history and internal dependency
+chain without making them blockers for the hackathon release. They are marked
+Post-hackathon in the project release scope. No five-player capacity, Watcher,
+guards, patrols or distraction mechanics are active delivery requirements.
 
-Use the existing board: Backlog → Ready → In Progress → In Review → Done. Future
-implementation needs issues, acceptance criteria, dependencies, and branches/PRs
-under [AGENTS.md](../AGENTS.md).
-
-## Three-day MVP integration plan
-
-First review the #6 contracts with Emir (server/shared), Sena (React/store), and
-Ibrahim (Phaser/mechanics). Responsibilities remain subject to team confirmation.
-No agent should independently redefine protocol fields, state ownership, or map
-coordinates. Integrate small PRs at least twice daily from the same reviewed
-contract revision. Contract changes go back through affected-owner review.
-
-- Day 1: contract review, then parallel #2 room server, #3 mock React UI, #4 isolated
-  Phaser fixture. No scope expansion is implied for those existing issues.
-- Day 2: separately authorized server mechanics and role UI/live integration.
-- Day 3: multiplayer bot/information-boundary tests, four-person playtest and fixes.
-
-### Proposed additional issues (not created)
-
-| Proposed task | Suggested lead | Dependency and acceptance focus |
-| --- | --- | --- |
-| Authoritative match start, roles and private map/spawn | Emir with Ibrahim | Reviewed #6 and #2; unique roles, finite valid initial traps/spawn, server-only map |
-| Movement and role projections | Ibrahim with Emir | Match/map; cardinal cooldown validation, immediate local view, authorized DTOs |
-| Abilities, safe routes, lockdown, timer and results | Emir with Ibrahim | Match/movement; configured cooldowns, route invariants, single terminal result |
-| Live room/role UI and React/Phaser adapter | Sena with Ibrahim | #2/#3/#4 plus reviewed events; full view replacement, locked clearing, no duplicate socket |
-| Bot integration and information leakage verification | Emir, all developers playtest | Implemented server/client; CONTRACTS.md verification matrix, both victory paths and disconnect |
-
-These are proposals requiring separate authorization/issues, not work started by
-the contract task. #2, #3 and #4 alone do not deliver a playable match. Bots remain
-development/integration tools; reuse the planned Socket.IO client with Vitest,
-without another testing framework or bot service.
-
-Readiness requires applicable acceptance criteria, verification, preserved
-information boundaries, accurate docs, and developer review. This roadmap does
-not claim features are implemented or tests passed.
+Exact dates and final balancing remain pending. Track findings and blockers;
+this roadmap does not claim a complete playable release or finished final assets.

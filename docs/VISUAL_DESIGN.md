@@ -1,10 +1,9 @@
 # Visual Design Direction
 
-Status: approved visual direction. The main menu concept below is the primary
-reference for future frontend and Phaser visual development. It establishes
-atmosphere, composition, palette and interface direction, rather than a mandatory
-pixel-perfect implementation. Other screen references, exact fonts and final
-sprite assets remain pending.
+Status: approved four-player hackathon target. The references establish atmosphere,
+composition, palette and UI direction, not pixel-perfect implementation, canonical
+map layouts or production-ready assets. Written design rules take precedence over
+inconsistent image details. Exact fonts and final sprite assets remain pending.
 
 ## Approved main menu reference
 
@@ -14,7 +13,8 @@ The approved PNG is preserved unchanged in `docs/design/main-menu-reference.png`
 Keep its central title/action hierarchy, dark factory backdrop, restrained warm
 lighting, industrial framing and conveyor/gift motif when adapting to different
 screen sizes. The menu illustration is a composition reference, not a gameplay
-map or a replacement for the existing isometric rendering perspective. Decorative
+map. The approved gameplay target is top-down, replacing the previous angled/
+isometric direction; the existing renderer is not changed by this documentation. Decorative
 sector/security labels in the concept do not establish new systems or features.
 
 ## Identity and source of truth
@@ -79,12 +79,23 @@ does not authorize new lobby features or changes to networking flows.
 
 ## Gameplay environment and information boundaries
 
-Preserve the existing isometric presentation and grid coordinate system. Dress the
+Use top-down gameplay on a uniform square grid with single-tile-wide corridors.
+Keep the existing zero-based x-right/y-down coordinates. Thief, trap, door and gift
+each fit one tile; walkable tiles remain clearly visible and countable. Dress the
 maze as industrial gift-factory corridors with consistent pixel-art walls, floors,
 characters, doors, machinery and gift assets. Do not change traversability, map
 topology or difficulty to accommodate scenery. Keep gameplay silhouettes and the
 distinctions between floors, walls, doors and interactable elements clear;
 readability takes priority over decoration.
+
+Navigator and Saboteur must use identical underlying map geometry, not different
+mazes copied from their reference images. Navigator sees static door locations,
+never live lock states. Decorations must not obstruct walkable tiles. Pipes and
+conveyors need coherent connections and endpoints; vertical walls, bottom-facing
+walls and corners stay visually simple. Doors align with corridor orientation.
+Any existing map compliance gap requires a separate authorized task; no topology
+is changed here. Share typography, metallic panels, palette and HUD structure
+across all roles. All production UI copy must be English.
 
 Render only role-authorized projections. In particular:
 
@@ -102,9 +113,91 @@ Render only role-authorized projections. In particular:
 Reflections, shadows, particles, alarm lights, animation timing, minimap-like
 decorations and off-screen assets must not disclose hidden traps, guards or player
 locations. Do not put hidden information in client state or assets and rely on
-visual masking. Five-player-specific visuals wait for the relevant reviewed
-contracts and authorized feature task; this guide introduces no guard or Watcher
-mechanics into four-player mode.
+visual masking. The hackathon is exclusively four-player 3v1. Five-player,
+Watcher and guard work is a post-hackathon possibility, not a visual requirement.
+
+## Approved role references and target interfaces
+
+These files are preserved as supplied. Some images contain Turkish copy, extra
+controls, different map layouts, trap-count labels or inconsistent visual detail.
+Those details do not override the written rules below or authorize new protocol
+fields, interactions, coordinates or hidden information. Translate production UI
+copy into English; do not alter the approved reference files to do so.
+
+### Thief
+
+![Thief interface reference](design/thief-view-reference.png)
+
+Use the local 3x3 visibility composition and cardinal movement controls. No trap
+visibility, global map, coordinates or retained exploration. Extra interaction
+keys/terminal mechanics shown in the image are not approved requirements.
+
+### Navigator
+
+![Navigator interface reference](design/navigator-view-reference.png)
+
+Show full static map and gift location with one manually placed local position
+guess marker and local path drawing/clear tools. A guess is not a known Thief
+position. No automatic tracking, trap visibility, coordinate display, marker color
+selector, shared pings or grid visibility toggle. These tools do not change server
+state or add network messages. Clear stale annotations as required by locked,
+disconnected, closed and terminal view lifecycle; do not retain hidden world views.
+
+### Operator
+
+![Operator interface reference](design/operator-view-reference.png)
+
+The approved target is an eight-direction proximity scanner: select one detected
+trap direction, then disable the selected trap for 5 seconds with a 10-second
+ability cooldown. No global map or absolute player positions. The central scanner
+symbol is a relative reference, not a revealed global position. Do not infer extra
+trap-count/ID/position data from reference labels. Current implementation disables
+all traps in range; directional request and selection ambiguity semantics remain
+for the subsequent reviewed contract update.
+
+### Saboteur
+
+![Saboteur interface reference](design/saboteur-view-reference.png)
+
+Show full authorized map, live Thief position, traps and door states. Target
+controls are place trap, remove trap and lock door, with capacity/cooldown
+indicators. Approved initial playtesting values are 6 initial / 10 maximum traps,
+subject to balancing; placement cooldown is 10 seconds, door lock duration is
+5 seconds and door lock cooldown is 15 seconds. Current code remains 3/3 and has
+no removal request. Removal target identity, validation, cooldown/refund and
+ordering remain TBD; the reference is not a protocol specification.
+
+## Factory asset references
+
+![Factory tileset reference](design/factory-tileset-reference.png)
+
+Use this for material, palette, machinery and pixel-art coherence. It is not a
+ready-to-import tileset or a requirement to place equipment over walkable floor.
+Respect one-tile footprints and the real map's unchanged geometry.
+
+![Door orientation reference](design/door-design-reference.png)
+
+Use clear one-tile door silhouettes aligned to horizontal/vertical corridors.
+Navigator styling stays static; only authorized Saboteur overlays show lock state.
+Do not infer traversability or new map geometry from the sample symbols.
+
+![Wall decoration reference](design/wall-decoration-reference.svg)
+
+Keep walls/corners simple and equipment inside non-walkable decoration space;
+connect pipes and conveyors coherently. This supplied file contained SVG despite
+its original PNG filename. It is preserved byte-for-byte with the correct `.svg`
+extension, without conversion or regeneration.
+
+## Target versus current behavior
+
+The images and rules describe approved targets, not completed features. Current
+Phaser development rendering remains angled; current trap defaults remain 3/3,
+Operator disables all in-range traps, and trap removal/directional targeting have
+no shared request contract. Navigator local planning tools are not claimed complete.
+See [Contracts](CONTRACTS.md) for the baseline and protocol TBDs. Emir, Sena and
+Alp must coordinate affected server/shared, React/store and Phaser/adapter changes
+before dependent implementation. This documentation does not expand #13's active
+integration work or authorize code, constants or topology changes.
 
 ## Animation, atmosphere and accessibility
 
@@ -128,10 +221,10 @@ license and required attribution when assets are introduced. Do not copy Krillio
 assets/branding or protected Grinch character designs. Pixel typography also needs
 an appropriate font license. No paid asset or service is authorized.
 
-The embedded PNG is the approved concept reference, not a final sprite sheet or
+The embedded references are approved concepts, not final sprite sheets or
 a blanket license for any depicted third-party material. Its authorship/license
 metadata remains TBD; confirm rights before extracting or shipping it as a runtime
-asset. Preserve this reference rather than redesigning or replacing it within
+assets. Preserve these references rather than redesigning or replacing them within
 unrelated implementation tasks.
 
 ## Responsibilities and issue coordination
@@ -139,18 +232,18 @@ unrelated implementation tasks.
 | Owner                     | Responsibility                                                                                                                             |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Sena (`SenaBoncuk`)       | Frontend menu/lobby styling, role-specific interfaces, typography, buttons, transitions, UI effects and the factory-themed menu background |
-| Alp (`ibrahimalp126-alt`) | Isometric Phaser factory environment, character/environment sprites, gameplay animations/effects and visual consistency                    |
+| Alp (`ibrahimalp126-alt`) | Top-down Phaser factory environment, character/environment sprites, gameplay animations/effects and visual consistency                     |
 | Emir (`EmirKck434`)       | Shared direction, integration review, consistency with gameplay contracts/information boundaries and coordination of shared decisions      |
 
 Apply this direction within existing authorized issue scopes. [#25](https://github.com/NotSoMerryChristmas/not-so-merry-christmas/issues/25)
 owns game visuals/animations and [#26](https://github.com/NotSoMerryChristmas/not-so-merry-christmas/issues/26)
-owns role-screen polish. [#24](https://github.com/NotSoMerryChristmas/not-so-merry-christmas/issues/24)
-uses this direction when its five-player contracts/dependencies are ready.
+owns role-screen polish. #22/#23/#24 are deferred post-hackathon possibilities,
+not active visual or release dependencies.
 The ongoing [#13](https://github.com/NotSoMerryChristmas/not-so-merry-christmas/issues/13)
 live integration task keeps its current scope, acceptance criteria and dependencies;
 this guide does not require it to stop or absorb final visual development.
 
-Other screen references, exact fonts, final character/environment sprites, effect
+Additional screen references, exact fonts, final character/environment sprites, effect
 parameters and concept licensing metadata remain pending. Resolve these in the
 relevant visual task with Emir coordinating cross-component decisions; do not
 invent approved assets or silently change established gameplay decisions.

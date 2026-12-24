@@ -1,14 +1,15 @@
 # Not So Merry Christmas
 
-A browser-based, Christmas-themed asymmetric multiplayer heist game with an
-angled 2D perspective and real-time grid-based movement. A heist team coordinates
+A browser-based, Christmas-themed asymmetric multiplayer heist game with
+top-down target presentation and real-time grid-based movement. A heist team coordinates
 through distinct roles to reach a golden gift while a Saboteur opposes them.
-The game has separate 4-player (3v1) and 5-player (4v1) modes.
+The hackathon release supports only four-player 3v1. Five-player/Watcher/guard
+features are deferred post-hackathon possibilities, not active requirements.
 
-Currently in the planning stage. Minimal workspace scaffolds and development
-checks and a minimal in-memory lobby server are available; gameplay is not implemented.
+Development is in progress. Server mechanics and client foundations exist;
+live integration and the latest approved target changes are not claimed complete.
 
-See the [Game Design Document v0.1](docs/GDD.md) for confirmed mechanics,
+See the [Game Design Document](docs/GDD.md) for approved target mechanics,
 provisional balancing values, and unresolved design decisions.
 
 ## Engineering Foundation
@@ -24,7 +25,12 @@ clients request actions and receive only role-authorized information.
 - [Roadmap and provisional responsibilities](docs/ROADMAP.md)
 - [Agent guide](AGENTS.md) and [local skill catalog](.agents/skills/README.md)
 
-The four-player prototype precedes five-player features and the final release.
+See [Visual Design](docs/VISUAL_DESIGN.md) for the approved references and
+[Contracts](docs/CONTRACTS.md) for target-versus-implementation differences.
+Approved initial playtesting values are 6 initial / 10 maximum traps; current
+constants remain 3/3. Selected-direction Operator disable and Saboteur trap removal
+require a subsequent coordinated contract/implementation update. Current Operator
+behavior disables all in-range traps. This documentation changes no runtime code.
 
 ## Local Development
 
@@ -63,7 +69,7 @@ TypeScript project references build shared declarations first; package root
 directories and ESLint import restrictions prevent crossing application internals.
 Shared must not depend on either application. The shared gameplay contract baseline
 is defined in `packages/shared/src` and [CONTRACTS.md](docs/CONTRACTS.md);
-runtime gameplay implementation has not started.
+current server mechanics exist, while the documented target migrations remain pending.
 
 CI runs the same four checks for pull requests and pushes to `main` in one
 standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
@@ -87,7 +93,9 @@ six-character codes succeed. The room boundary is
 Run the client command above and open `/maze.html` on the URL printed by Vite.
 The default page still opens the mock menu. The preview has its own React root
 and a synthetic 9 × 7 fixture in `packages/client/src/dev/maze.ts`. Rows use
-`tiles[y][x]` order. Only the drawing is angled. No server, gameplay map,
+`tiles[y][x]` order. This existing development proof still draws an angled view;
+the approved top-down target is not implemented by this documentation update.
+No server, gameplay map,
 role view, or action callbacks are involved. The production build uses only
 the normal menu entry.
 

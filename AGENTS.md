@@ -3,7 +3,8 @@
 ## Project overview and source of truth
 
 Not So Merry Christmas is a browser-based asymmetric multiplayer heist game in
-the planning stage. Do not start application implementation or scaffolding unless
+development. Server mechanics and client foundations exist; approved target gaps
+remain documented. Do not start application implementation or scaffolding unless
 the current task authorizes it.
 
 - [GDD](docs/GDD.md): primary gameplay reference; preserve confirmed decisions, provisional values, and TBDs.
@@ -35,7 +36,7 @@ document migration needs. Do not invent final events, payloads, or gameplay rule
 
 ## Repository structure and component boundaries
 
-Minimal workspace scaffolds exist; application implementation has not started:
+The workspace separates existing components and their authority:
 
 - `packages/client`: React interfaces, Phaser presentation, and action requests.
 - `packages/server`: Node.js/Socket.IO, canonical state, validation, gameplay rules, and projections.
