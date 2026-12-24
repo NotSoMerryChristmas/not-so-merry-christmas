@@ -11,6 +11,7 @@ the current task authorizes it.
 - [Architecture](docs/ARCHITECTURE.md): approved stack and component boundaries.
 - [Contracts](docs/CONTRACTS.md): shared contract structure and protocol TBDs.
 - [Roadmap](docs/ROADMAP.md): sequencing and provisional responsibilities.
+- Relevant frontend/Phaser visual work must follow [Visual Design](docs/VISUAL_DESIGN.md) and its embedded approved references, within existing issue scope and gameplay information boundaries.
 
 The GDD selects no technologies itself; subsequent technical decisions live in
 ARCHITECTURE.md. Do not invent mechanics or silently resolve conflicting
