@@ -1,0 +1,144 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0b1530 linear-gradient(#0b1530, #0d2b22) fixed;
+  color: #f7f3e8;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 2rem 1rem;
+  display: grid;
+  align-content: center;
+}
+/* Decorative only: falling snow, with trees on snowy ground at the bottom. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  inset: 0;
+  background-image:
+    radial-gradient(5px 5px at 20px 30px, #fff 50%, #0000 52%),
+    radial-gradient(7px 7px at 110px 90px, #fffc 50%, #0000 52%),
+    radial-gradient(3.5px 3.5px at 70px 160px, #fffa 50%, #0000 52%),
+    radial-gradient(5.5px 5.5px at 170px 200px, #fff9 50%, #0000 52%);
+  background-size: 200px 240px;
+  animation: snow 12s linear infinite;
+}
+body::after {
+  inset: auto 0 0;
+  height: 200px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cpath fill='%231f4a36' d='M40 62L61 112H19Z'/%3E%3Cpath fill='%231f4a36' d='M40 88L69 145H11Z'/%3E%3Cpath fill='%231f4a36' d='M40 115L77 177H3Z'/%3E%3Cpath fill='%23275c43' d='M105 102L119 136H91Z'/%3E%3Cpath fill='%23275c43' d='M105 120L124 157H86Z'/%3E%3Cpath fill='%23275c43' d='M105 137L130 179H80Z'/%3E%3Cpath fill='%231f4a36' d='M190 127L200 150H180Z'/%3E%3Cpath fill='%231f4a36' d='M190 139L203 165H177Z'/%3E%3Cpath fill='%231f4a36' d='M190 151L207 180H173Z'/%3E%3Cpath fill='%23275c43' d='M300 82L317 124H283Z'/%3E%3Cpath fill='%23275c43' d='M300 104L324 151H276Z'/%3E%3Cpath fill='%23275c43' d='M300 126L331 178H269Z'/%3E%3Cpath fill='%231f4a36' d='M360 42L384 101H336Z'/%3E%3Cpath fill='%231f4a36' d='M360 73L394 139H326Z'/%3E%3Cpath fill='%231f4a36' d='M360 104L403 176H317Z'/%3E%3Cpath fill='%23dfe9ee' d='M0 182Q100 160 200 180T400 182V200H0Z'/%3E%3C/svg%3E") repeat-x bottom;
+}
+@keyframes snow {
+  to {
+    background-position: 0 240px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+}
+main,
+aside {
+  width: min(100%, 26rem);
+  margin: 0 auto;
+}
+main {
+  padding: 1.5rem;
+  border: 2px solid #c9a24b;
+  border-radius: 12px;
+  background: #163528;
+}
+h1 {
+  margin-top: 0;
+  font-size: 1.5rem;
+  text-align: center;
+}
+form,
+section {
+  display: grid;
+  gap: 0.5rem;
+}
+form + form {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #c9a24b66;
+}
+input,
+button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font: inherit;
+}
+input {
+  border: 1px solid #9db5a8;
+  background: #f7f3e8;
+  color: #14241c;
+}
+button {
+  border: 2px solid #b3202e;
+  background: #b3202e;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary {
+  border-color: #c9a24b;
+  background: transparent;
+}
+button[aria-disabled='true'],
+input[readonly] {
+  opacity: 0.6;
+  cursor: progress;
+}
+:focus-visible {
+  outline: 3px solid #ffd966;
+  outline-offset: 2px;
+}
+.code {
+  letter-spacing: 0.2em;
+  font-family: ui-monospace, monospace;
+}
+ul {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #ffffff22;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tag {
+  font-size: 0.8rem;
+  color: #ffd966;
+}
+.error {
+  padding: 0.75rem;
+  border: 1px solid #ff9a9a;
+  border-radius: 8px;
+  background: #4a1b20;
+}
+aside {
+  margin-top: 1rem;
+  font-size: 0.65rem;
+  opacity: 0.75;
+  text-align: center;
+}

@@ -55,7 +55,8 @@ resolve and load the shared TypeScript workspace package.
 
 For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
 `q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
-The lobby server command is documented below. React and Phaser applications remain in Issues #3 and #4.
+The lobby server command is documented below. The React menu and lobby run on mock data (below); the
+Phaser application remains in Issue #4.
 
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
 TypeScript project references build shared declarations first; package root
@@ -69,6 +70,17 @@ standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
 GitHub Actions included quota, configures no paid runner or service, and changes
 no billing settings. If included quota is exhausted, report the blocker rather
 than enabling paid usage.
+
+### Client (mock menu and lobby)
+
+```sh
+npx --yes pnpm@10.34.10 --filter @nsmc/client dev
+```
+
+Open the URL Vite prints. The client does not connect to the lobby server yet.
+Joining with `GONE22`, `FULL22` or `FAKE22` demonstrates failures; other
+six-character codes succeed. The room boundary is
+`packages/client/src/room/client.ts`; `main.tsx` selects the mock.
 
 ### Lobby server
 
