@@ -1,3 +1,9 @@
+import {
+  initializeMatch,
+  initialState,
+  type CanonicalMatch,
+  type MatchOptions,
+} from './match.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
@@ -32,8 +38,11 @@ const joinRequest = createRequest.extend({
 });
 const leaveRequest = z.strictObject({ requestId });
 
-/** Lobby-only server; gameplay events are intentionally not registered here. */
-export function createLobbyServer(now: () => number = () => performance.now()) {
+/** Room lifecycle and atomic match initialization; no live gameplay handlers. */
+export function createLobbyServer(
+  now: () => number = () => performance.now(),
+  matchOptions: MatchOptions = {},
+) {
   const http = createServer();
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     maxHttpBufferSize: FOUR_PLAYER_RULES.maxPayloadBytes,
@@ -41,6 +50,8 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
   type Member = { socketId: string; playerId: string; displayName: string };
   const rooms = new Map<string, Member[]>();
   const memberships = new Map<string, string>();
+  const matches = new Map<string, CanonicalMatch>();
+  const finished = new Set<string>();
   function lobby(roomCode: string): LobbyState {
     const members = rooms.get(roomCode)!;
     return {
@@ -68,11 +79,55 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
     else rooms.delete(code);
     return code;
   }
+  // Mutate first; return notifications so request ACKs always precede their events.
+  function depart(socketId: string, voluntary: boolean): () => void {
+    const code = memberships.get(socketId)!;
+    const match = matches.get(code);
+    const members = [...rooms.get(code)!];
+    const expired = match && !finished.has(code) && now() >= match.deadline;
+    if (expired) finished.add(code);
+    const result = match
+      ? {
+          matchId: match.id,
+          winner: 'saboteur' as const,
+          reason: 'time_expired' as const,
+        }
+      : undefined;
+    if (match && !finished.has(code)) {
+      for (const member of members) memberships.delete(member.socketId);
+      rooms.delete(code);
+      matches.delete(code);
+      return () => {
+        for (const member of members)
+          io.to(member.socketId).emit('room:closed', {
+            reason: voluntary ? 'player_left' : 'player_disconnected',
+          });
+      };
+    }
+    remove(socketId);
+    if (!rooms.has(code)) {
+      matches.delete(code);
+      finished.delete(code);
+    }
+    return () => {
+      if (expired && result)
+        for (const member of members)
+          io.to(member.socketId).emit('match:finished', result);
+      if (voluntary)
+        io.to(socketId).emit('room:closed', { reason: 'player_left' });
+      if (!match && rooms.has(code)) broadcast(code);
+    };
+  }
   io.on('connection', (socket) => {
     let lastId = 0;
     let windowStart = now();
     let count = 0;
-    for (const event of ['room:create', 'room:join', 'room:leave'] as const) {
+    for (const event of [
+      'room:create',
+      'room:join',
+      'room:leave',
+      'match:start',
+    ] as const) {
       socket.on(event, (...args: unknown[]) => {
         // Socket.IO appends its ACK after all wire arguments, including when payload is absent.
         const ack = args.at(-1);
@@ -121,15 +176,59 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
           fail('INVALID_REQUEST');
           return;
         }
+        if (event === 'match:start') {
+          const code = memberships.get(socket.id);
+          if (!code) {
+            fail('NOT_IN_ROOM');
+            return;
+          }
+          if (matches.has(code)) {
+            fail('WRONG_PHASE');
+            return;
+          }
+          const members = rooms.get(code)!;
+          if (members[0]!.socketId !== socket.id) {
+            fail('NOT_HOST');
+            return;
+          }
+          if (members.length !== FOUR_PLAYER_RULES.capacity) {
+            fail('ACTION_REJECTED');
+            return;
+          }
+          let prepared: CanonicalMatch;
+          let snapshots;
+          try {
+            prepared = initializeMatch(
+              members.map((member) => member.playerId),
+              now(),
+              matchOptions,
+            );
+            snapshots = members.map((member) =>
+              initialState(prepared, member.playerId),
+            );
+            // Initialization work must not consume the playable match duration.
+            prepared.startedAt = now();
+            prepared.deadline =
+              prepared.startedAt + prepared.balance.matchDurationMs;
+          } catch {
+            fail('INTERNAL_ERROR');
+            return;
+          }
+          matches.set(code, prepared);
+          ack({ ok: true, requestId: id });
+          members.forEach((member, index) =>
+            io.to(member.socketId).emit('match:state', snapshots[index]!),
+          );
+          return;
+        }
         if (event === 'room:leave') {
           if (!memberships.has(socket.id)) {
             fail('NOT_IN_ROOM');
             return;
           }
-          const code = remove(socket.id)!;
+          const notify = depart(socket.id, true);
           ack({ ok: true, requestId: id });
-          socket.emit('room:closed', { reason: 'player_left' });
-          if (rooms.has(code)) broadcast(code);
+          notify();
           return;
         }
         if (memberships.has(socket.id)) {
@@ -146,7 +245,7 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
           } while (rooms.has(code));
         } else {
           code = (result.data as z.infer<typeof joinRequest>).roomCode;
-          if (!rooms.has(code)) {
+          if (!rooms.has(code) || matches.has(code)) {
             fail('ROOM_UNAVAILABLE');
             return;
           }
@@ -172,8 +271,7 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
       });
     }
     socket.on('disconnect', () => {
-      const code = remove(socket.id);
-      if (code && rooms.has(code)) broadcast(code);
+      if (memberships.has(socket.id)) depart(socket.id, false)();
     });
   });
   return {

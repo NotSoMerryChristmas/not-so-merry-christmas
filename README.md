@@ -81,9 +81,10 @@ npx --yes pnpm@10.34.10 --filter @nsmc/server dev
 This uses the existing Vite tooling to bundle the server/shared TypeScript, then
 starts Node at `http://127.0.0.1:3001`. Stop with Ctrl+C; restart after edits.
 Set `PORT` in your shell to use another port. No browser UI or health page exists
-yet. The server currently supports only `room:create`, `room:join`, and
-`room:leave`; use the exact ACK/event contracts in docs/CONTRACTS.md. Match start
-and gameplay are not registered (#10 and later tasks). Rooms are memory-only;
+yet. The server supports `match:start`, `room:create`, `room:join`, and
+`room:leave`; use the exact ACK/event contracts in docs/CONTRACTS.md. See the
+[server notes](packages/server/README.md) for map format, initialization and
+departure behavior. Live gameplay is not implemented yet. Rooms are memory-only;
 restart loses all memberships. No reconnect recovery or accounts are provided.
 
 The server is bound to loopback for local development; remote browser deployment
