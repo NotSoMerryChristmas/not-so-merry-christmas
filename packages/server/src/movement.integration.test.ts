@@ -451,7 +451,7 @@ test('directional protocol validates exact payloads/arity, consumes IDs and igno
     { direction: 'E' },
     { ...valid, direction: 'north' },
     { ...valid, scanToken: 7 },
-    { ...valid, scanToken: valid.scanToken.toUpperCase() },
+    { ...valid, scanToken: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' },
     { ...valid, scanToken: 'not-a-uuid' },
     { ...valid, trapId: 'forged' },
     { ...valid, position: { x: 1, y: 1 } },
