@@ -9,6 +9,14 @@
     }
   },
   "dependencies": {
-    "@nsmc/shared": "workspace:*"
+    "@nsmc/shared": "workspace:*",
+    "socket.io": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "socket.io-client": "4.8.4"
+  },
+  "scripts": {
+    "dev": "vite build --ssr src/start.ts --outDir dist/app && node dist/app/start.js"
   }
 }
