@@ -251,3 +251,84 @@ test('transport rejects oversized packets and server still accepts new clients',
   const fresh = await connect();
   await create(fresh);
 });
+
+test.each(['room:create', 'room:join', 'room:leave'])(
+  'rejects missing payload with real ACK for %s',
+  async (event) => {
+    const client = await connect();
+    expect(await client.timeout(350).emitWithAck(event)).toEqual({
+      ok: false,
+      requestId: null,
+      code: 'INVALID_REQUEST',
+    });
+  },
+);
+test('rejects extra arguments and consumes the first payload ID without mutating membership', async () => {
+  const client = await connect();
+  expect(
+    await client
+      .timeout(350)
+      .emitWithAck(
+        'room:create',
+        { requestId: 1, displayName: 'Ignored' },
+        { requestId: 99 },
+      ),
+  ).toEqual({ ok: false, requestId: 1, code: 'INVALID_REQUEST' });
+  expect(await request(client, 'room:leave', { requestId: 1 })).toEqual({
+    ok: false,
+    requestId: 1,
+    code: 'STALE_REQUEST',
+  });
+  await create(client, 2);
+});
+
+test.each(['room:create', 'room:join', 'room:leave'])(
+  'rejects extra payload for %s without state changes',
+  async (event) => {
+    const client = await connect();
+    const room = await create(client);
+    const payload =
+      event === 'room:join'
+        ? { requestId: 2, displayName: 'X', roomCode: room.lobby.roomCode }
+        : event === 'room:create'
+          ? { requestId: 2, displayName: 'X' }
+          : { requestId: 2 };
+    expect(
+      await client.timeout(1000).emitWithAck(event, payload, null),
+    ).toEqual({ ok: false, requestId: 2, code: 'INVALID_REQUEST' });
+    expect(await request(client, 'room:leave', { requestId: 2 })).toEqual({
+      ok: false,
+      requestId: 2,
+      code: 'STALE_REQUEST',
+    });
+    expect(await request(client, 'room:leave', { requestId: 3 })).toEqual({
+      ok: true,
+      requestId: 3,
+    });
+  },
+);
+test('malformed packets preserve error precedence and missing ACK does not consume IDs', async () => {
+  const client = await connect();
+  client.emit('room:create', { requestId: 10, displayName: 'Ignored' }, null);
+  expect(await client.timeout(1000).emitWithAck('room:create', null)).toEqual({
+    ok: false,
+    requestId: null,
+    code: 'INVALID_REQUEST',
+  });
+  expect(
+    await client
+      .timeout(1000)
+      .emitWithAck('room:create', { requestId: 1 }, 'extra'),
+  ).toEqual({ ok: false, requestId: 1, code: 'INVALID_REQUEST' });
+  expect(
+    await client
+      .timeout(1000)
+      .emitWithAck('room:create', { requestId: 1 }, 'extra'),
+  ).toEqual({ ok: false, requestId: 1, code: 'STALE_REQUEST' });
+  expect(await request(client, 'room:create', { requestId: 2 })).toEqual({
+    ok: false,
+    requestId: 2,
+    code: 'INVALID_REQUEST',
+  });
+  await create(client, 3);
+});

@@ -73,8 +73,11 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
     let windowStart = now();
     let count = 0;
     for (const event of ['room:create', 'room:join', 'room:leave'] as const) {
-      socket.on(event, (payload: unknown, ack: unknown) => {
+      socket.on(event, (...args: unknown[]) => {
+        // Socket.IO appends its ACK after all wire arguments, including when payload is absent.
+        const ack = args.at(-1);
         if (typeof ack !== 'function') return;
+        const payload = args.length > 1 ? args[0] : undefined;
         const candidate =
           typeof payload === 'object' && payload !== null
             ? (Reflect.get(payload, 'requestId') as unknown)
@@ -103,6 +106,10 @@ export function createLobbyServer(now: () => number = () => performance.now()) {
           return;
         }
         lastId = id;
+        if (args.length !== 2) {
+          fail('INVALID_REQUEST');
+          return;
+        }
         const schema =
           event === 'room:create'
             ? createRequest
