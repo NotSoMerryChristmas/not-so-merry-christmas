@@ -1,9 +1,29 @@
 # Four-player MVP Contracts
 
-Status: provisional implementation baseline for issue #6, awaiting affected-owner
-review before dependent implementation. Confirmed [GDD](GDD.md) mechanics remain
-authoritative. No handlers, projections, mechanics, screens, scenes, validators, or
-bot clients are implemented by this foundation.
+Status: current implemented four-player wire baseline. The approved hackathon
+target in [GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) includes changes not
+yet reflected in this protocol or code. The sections below preserve the current
+event/DTO semantics until a coordinated contract update is reviewed.
+
+## Approved target versus current baseline
+
+| Area            | Implemented baseline retained here                                                  | Approved target / follow-up                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Operator        | `operator:disable` carries only requestId and disables all installed traps in range | Select one detected direction and disable the selected trap for 5s, 10s cooldown; targeting payload and ambiguity handling TBD |
+| Trap counts     | Shared defaults remain 3 initial / 3 maximum                                        | 6 initial / 10 maximum are approved initial playtesting values, subject to balancing; code/configuration migration pending     |
+| Trap removal    | No event, request type or adapter callback exists                                   | Removal control approved; target identity, validation, cooldown/refund and ordering details TBD                                |
+| Navigator tools | Static map/gift DTO, no tracked Thief position                                      | One local guessed-position marker, local path drawing/clear tools; never authoritative or shared, no coordinate display        |
+| Presentation    | Existing development renderer is angled                                             | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change                     |
+
+Target declarations do not change existing requests, validators, server behavior,
+balance constants or shared TypeScript. Do not send invented direction/removal
+fields to current handlers. Subsequent protocol changes require coordinated review
+by Emir (server/shared), Sena (React/store) and Alp (Phaser/adapter) for affected
+producers/consumers, then coordinated tests and implementation. Do not expand the
+ongoing #13 integration task or edit its branch to bridge these gaps silently.
+
+The active release is four-player only. Five-player/Watcher/guard work is deferred
+post-hackathon and is not a prerequisite for this baseline or release validation.
 
 ## Source and review gate
 
@@ -50,7 +70,7 @@ authorize all the gameplay work described here.
   members, and deletes state/timers/membership. This is a technical cancellation,
   not a victory. During finished, departure updates no lobby and last departure
   deletes the room. A member voluntarily leaving receives room:closed too.
-- No accounts, reconnect recovery, chat, spectators, or transferred Watcher duties.
+- No accounts, reconnect recovery, chat or spectators. The release is four-player only.
   Client disconnect clears active state and disables controls. Reconnection is a
   new connection with no retained identity/room/role. Do not replay buffered actions
   or claim Socket.IO reconnection restores membership. Disable automatic transport
@@ -64,16 +84,16 @@ ack callback. All request objects are strict: unknown keys are rejected, not
 silently accepted/stripped. Runtime validation belongs to server work in #2
 (planned Zod there); TypeScript is not a security boundary.
 
-| Client event | Request fields besides requestId |
-| --- | --- |
-| room:create | displayName |
-| room:join | roomCode, displayName |
-| room:leave | none |
-| match:start | none |
-| thief:move | direction: north/east/south/west |
-| operator:disable | none |
-| saboteur:place-trap | position: integer x/y |
-| saboteur:lock-door | doorId |
+| Client event        | Request fields besides requestId |
+| ------------------- | -------------------------------- |
+| room:create         | displayName                      |
+| room:join           | roomCode, displayName            |
+| room:leave          | none                             |
+| match:start         | none                             |
+| thief:move          | direction: north/east/south/west |
+| operator:disable    | none                             |
+| saboteur:place-trap | position: integer x/y            |
+| saboteur:lock-door  | doorId                           |
 
 - requestId is a positive safe integer. Client counter starts at zero and the
   first issued ID is 1 on each new transport connection; server last-consumed
@@ -121,17 +141,17 @@ Known cooldown and lockdown states get COOLDOWN/LOCKDOWN without extra fields.
 
 ### Server event order
 
-| Transition | Order after ack to initiating connection |
-| --- | --- |
-| Create/join | room:joined only to joining member, then lobby:state to all members |
-| Lobby leave | room:closed(player_left) to departing member, then lobby:state to survivors |
-| Match start | first recipient-specific match:state to each member; no further lobby:state |
-| Accepted gameplay | updated recipient projections at next periodic snapshot, except terminal/lockdown transitions below |
-| Trap trigger | immediate locked match:state to all heist members; Saboteur receives its own normal projection |
-| Victory | match:finished exactly once per member; stop all gameplay snapshots/timers |
-| Playing leave | room:closed(player_left) to all connected members; stop snapshots and delete room |
-| Playing disconnect | no ack to lost connection; room:closed(player_disconnected) to survivors |
-| Finished leave | room:closed(player_left) only to departing member; preserve others' result screens |
+| Transition         | Order after ack to initiating connection                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| Create/join        | room:joined only to joining member, then lobby:state to all members                                 |
+| Lobby leave        | room:closed(player_left) to departing member, then lobby:state to survivors                         |
+| Match start        | first recipient-specific match:state to each member; no further lobby:state                         |
+| Accepted gameplay  | updated recipient projections at next periodic snapshot, except terminal/lockdown transitions below |
+| Trap trigger       | immediate locked match:state to all heist members; Saboteur receives its own normal projection      |
+| Victory            | match:finished exactly once per member; stop all gameplay snapshots/timers                          |
+| Playing leave      | room:closed(player_left) to all connected members; stop snapshots and delete room                   |
+| Playing disconnect | no ack to lost connection; room:closed(player_disconnected) to survivors                            |
+| Finished leave     | room:closed(player_left) only to departing member; preserve others' result screens                  |
 
 Timer expiry has no request ack. If it is discovered while handling a gameplay
 request, commit finish, reject that action with WRONG_PHASE, then emit
@@ -170,6 +190,7 @@ Validate rectangular dimensions, door consistency, a floor gift and connectivity
 before a map can start. No map geometry/seed/hash is exported in public defaults.
 
 Initial placement must be finite and valid, with no unbounded random retry:
+
 1. For each floor other than gift, find a shortest route to gift with doors open
    (cardinal search, ties north/east/south/west). Discard unreachable candidates.
 2. Reserve that route plus the spawn's complete 3x3 neighborhood from initial
@@ -236,12 +257,12 @@ Active envelope: matchId, phase:playing, role, remainingMs, view.
 Locked envelope: matchId, phase:playing, heist role, view:{kind:locked} ONLY.
 No timer/cooldowns/retained world are transmitted to locked heist clients.
 
-| View | Exact fields besides kind |
-| --- | --- |
-| thief | cells, moveCooldownMs |
-| navigator | map, gift |
-| operator | trapDirections, abilityCooldownMs |
-| saboteur | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs |
+| View      | Exact fields besides kind                                                           |
+| --------- | ----------------------------------------------------------------------------------- |
+| thief     | cells, moveCooldownMs                                                               |
+| navigator | map, gift                                                                           |
+| operator  | trapDirections, abilityCooldownMs                                                   |
+| saboteur  | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs |
 
 Thief cells contain exactly dx,dy in -1/0/1 and terrain blocked/walkable. Always
 nine unique cells in row-major local order, center included; no wall occlusion.
@@ -306,6 +327,7 @@ A fifth client tests capacity. Deterministic test fixtures never become producti
 endpoints, client query flags, bundled maps, or authoritative bots in matches.
 
 Required integration checks after implementation:
+
 - Seeded maps: every spawn valid, three distinct initial traps outside protected
   cells; invalid geometry/pools fail atomically; placements/locks preserve a route.
 - Strict payloads: extra actor/role/position keys, invalid IDs, cross-room actions,

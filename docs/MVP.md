@@ -1,49 +1,48 @@
-# Release Scope
+# Hackathon Release Scope
 
-Status: Planning. This document defines scope, not implementation authorization.
-Gameplay follows [GDD v0.1](GDD.md); technical boundaries follow
-[ARCHITECTURE.md](ARCHITECTURE.md). Minimal tooling/workspace scaffolds exist;
-application implementation has not started.
+The hackathon release exclusively supports four-player 3v1: Thief, Navigator,
+Operator and Saboteur. Five-player 4v1, Watcher, guards, patrol and distraction
+are post-hackathon possibilities, not release requirements or blockers.
 
-## v0.1 — Core Prototype
+## Approved target
 
-- Room creation and room-code joining.
-- Four-player (3v1) mode: Thief, Navigator, Operator, and Saboteur.
-- Random role assignment, one maze map, and random valid Thief spawn.
-- Role-specific interfaces and authorized information projections.
-- Real-time grid-based movement and immediate 3x3 local visibility.
-- Trap detection and disabling, Saboteur mechanics, and team-wide lockdown.
-- Match timer and victory conditions.
-- Placeholder visuals.
+- Room creation/code joining, random roles and a valid random Thief spawn.
+- One shared server-private maze, top-down presentation, uniform square grid and
+  single-tile-wide corridors. Thief, traps, doors and gift fit one tile each.
+- Immediate local 3x3 Thief visibility and cardinal movement.
+- Navigator static map/gift, one local guessed-position marker and local path
+  drawing/clear tools; no automatic tracking, trap information or shared pings.
+- Operator eight-direction scanner and selected-direction trap disable for 5s,
+  with 10s cooldown; no map or absolute player positions.
+- Saboteur live map/Thief/traps/doors, place/remove trap and lock-door controls.
+  Approved initial playtesting values are 6 initial / 10 maximum traps, subject
+  to balancing; placement cooldown 10s, door duration/cooldown 5s/15s.
+- Safe routes, non-stacking 10s heist lockdown, continuing timer, fresh recovery,
+  immediate gift victory and timeout defeat; no extraction.
+- Cohesive factory pixel art, English UI, accessible controls and readable tiles
+  following [Visual Design](VISUAL_DESIGN.md).
 
-Preserve applicable GDD restrictions: no diagonal movement, no unauthorized trap
-visibility, no remembered Thief map or coordinates, no automatic Navigator
-tracking, no trap placement directly on the Thief, no permanent blocking of all
-routes, and no unavoidable repeated penalties. Victory occurs at the gift with
-no extraction.
+## Current baseline and implementation gaps
 
-Watcher and guards are absent. Watcher duties do not transfer to other roles.
-Initial match duration is 10 minutes and proposed movement cooldown is one second,
-both subject to playtesting. Lockdown is an established 10-second rule.
+Approved targets are not claims of completion. Server room/match mechanics,
+movement/projections, abilities, lockdown and results exist. Current defaults
+remain 3 initial / 3 maximum traps; Operator disables all in-range traps and the
+wire protocol has no trap removal or selected-direction request. Existing Phaser
+development rendering is angled, not the approved top-down target. Navigator
+planning tools and final role UI are not claimed complete.
 
-## v0.2 — Feature Complete
+See [Contracts](CONTRACTS.md) for the unchanged implemented baseline and migration
+TBDs. A subsequent coordinated contract/implementation task must close these gaps;
+the documentation task changes no code, constants, map or protocol.
 
-- Five-player (4v1) mode, adding Watcher.
-- Security guards and distraction mechanics exclusively in five-player mode.
-- Gameplay balancing and interface improvements.
+## Delivery and readiness
 
-Retain four-player mode. Guards return to patrol after distraction. Do not
-introduce cameras or additional Watcher abilities.
+Complete live integration #13, verification #14 and four-player playtesting #20,
+then deployment #21. Visuals #25, role polish #26, audio #27 and final four-player
+readiness #28 remain tracked separately. Do not silently add target migration work
+to a teammate's active integration branch. Report outstanding gaps honestly.
 
-## v1.0 — Release
-
-- Original character designs.
-- Christmas-themed environments.
-- Animations and sound effects.
-- Bug fixes, playtesting, and deployment.
-
-## Readiness
-
-Release dates and detailed issue acceptance criteria are TBD. Resolve relevant
-GDD and [contract](CONTRACTS.md) TBDs before dependent implementation. Do not infer
-requirements from open questions or move later-release features into v0.1.
+Relevant acceptance criteria, developer review, regression checks, information
+boundaries and production smoke tests must pass before declaring readiness.
+Release dates, exact fonts and final asset production remain pending. Gameplay
+follows [GDD](GDD.md); technology follows [Architecture](ARCHITECTURE.md).

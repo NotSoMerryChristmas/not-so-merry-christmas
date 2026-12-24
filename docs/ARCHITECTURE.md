@@ -1,23 +1,24 @@
 # Architecture
 
-Status: Approved engineering direction with minimal tooling/workspace scaffolds;
-application and gameplay implementation have not started.
+Status: approved engineering direction for a four-player-only hackathon release.
+Server room/gameplay mechanics and client UI/Phaser foundations exist; live client
+integration and the latest approved design targets are not claimed complete.
 [GDD.md](GDD.md) remains the gameplay authority. Its statement that it selects no
 technology applies to that document; technical decisions are recorded here
 without changing the GDD.
 
 ## Approved stack
 
-| Technology | Responsibility |
-| --- | --- |
-| TypeScript | Client, server, and shared contracts |
-| React | Lobby and role-specific interfaces |
-| Vite | Client development/build tooling |
-| Phaser | Maze and gameplay presentation |
-| Node.js | Authoritative server runtime |
-| Socket.IO | Multiplayer transport |
-| Vitest | Automated tests |
-| GitHub Actions | Future CI checks |
+| Technology     | Responsibility                       |
+| -------------- | ------------------------------------ |
+| TypeScript     | Client, server, and shared contracts |
+| React          | Lobby and role-specific interfaces   |
+| Vite           | Client development/build tooling     |
+| Phaser         | Maze and gameplay presentation       |
+| Node.js        | Authoritative server runtime         |
+| Socket.IO      | Multiplayer transport                |
+| Vitest         | Automated tests                      |
+| GitHub Actions | Future CI checks                     |
 
 Node.js 24 LTS and pnpm 10.34.10 are established. Exact development-tool versions
 are pinned in package.json and pnpm-lock.yaml; installation/check commands are in
@@ -35,7 +36,7 @@ docs/        Design, scope, architecture, contracts, roadmap
   skills/    Repository-local guidance
 ```
 
-Package directories contain minimal scaffolds, not applications. Keep a simple monorepo;
+Keep the existing simple monorepo;
 do not introduce microservices or speculative layers.
 
 Client and server depend on shared contracts, not each other's internals. Shared
@@ -71,7 +72,8 @@ Apply projections to snapshots, deltas, acknowledgments, errors, broadcasts, and
 reconnect responses. A room code enables joining; it is not by itself proof of an
 existing player's identity or role. CONTRACTS.md defines connection-scoped identity,
 membership, request limits, strict errors, ordered events, and cancellation instead
-of reconnect recovery for the four-player MVP. The implementation is still absent.
+of reconnect recovery for the four-player MVP. Existing server behavior follows
+that baseline; approved target differences are explicitly listed in CONTRACTS.md.
 
 Shared exports only DTO/event/adapter types and public balance/rule defaults.
 The real gameplay asset, spawn candidates, traps and canonical state stay in
@@ -85,14 +87,29 @@ Future tests cover server gameplay rules, contract compatibility, runtime input
 rejection, information exposure, and relevant presentation behavior. Add transport
 and reconnect integration checks when implemented. The minimal GitHub Actions
 workflow runs typecheck, Vitest, ESLint, and Prettier checks on PRs and main pushes.
-See README.md for exact commands. No application build/dev commands exist yet.
+See README.md for actual existing development and verification commands.
 
 ## Technical decisions remaining (TBD)
 
-- Runtime validator implementation in #2 (planned Zod); no validation dependency is added by the contract foundation.
-- Concrete server-private map layout and mechanics implementation under the reviewed contracts.
+- Coordinate a subsequent selected-direction disable/removal contract update across affected server, React and Phaser owners before dependent implementation.
+- Migrate current 3/3 trap defaults to approved initial playtesting values 6/10 in a separately authorized implementation task; validate spawn pools and route invariants then.
+- Migrate existing angled presentation to approved top-down square tiles; retain zero-based x-right/y-down coordinates and server map authority.
 - Client store/component organization within the reviewed React/Phaser adapter boundary.
 - Hosting, deployment, persistence needs, and future application-specific CI checks.
 
 These are decision areas, not commitments to additional systems. Resolve only
 what authorized work needs while preserving simple boundaries.
+
+## Visual and release boundaries
+
+Follow [Visual Design](VISUAL_DESIGN.md) for the top-down target, one-tile entity
+footprints and single-tile-wide corridors. Navigator and Saboteur consume the same
+underlying map geometry; only authorized dynamic overlays differ. Navigator receives
+no live door lock state. Local Navigator annotations are client-only guesses, not
+server tracking or shared pings. No topology, renderer or shared type is changed by
+this documentation revision. A topology compliance gap must be reported for a
+separate task, not corrected by copying a reference image's maze.
+
+Only four-player 3v1 belongs to the hackathon release. Watcher, guards and
+five-player contracts/UI are post-hackathon possibilities, not architectural
+requirements or release blockers. See [MVP](MVP.md) and [Roadmap](ROADMAP.md).
