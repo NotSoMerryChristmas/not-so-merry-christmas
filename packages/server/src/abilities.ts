@@ -1,0 +1,86 @@
+import { randomUUID } from 'node:crypto';
+import type { ErrorCode, Position } from '@nsmc/shared';
+import type { CanonicalMatch } from './match.js';
+import { finishMatch, reachablePaths } from './match.js';
+
+export type Ability =
+  | { kind: 'disable' }
+  | { kind: 'place-trap'; position: Position }
+  | { kind: 'lock-door'; doorId: string };
+const key = ({ x, y }: Position) => `${x},${y}`;
+/** Conservative safety check: every installed trap and unexpired locked door blocks routing. */
+function safeRoute(
+  match: CanonicalMatch,
+  now: number,
+  extra: Position,
+): boolean {
+  const blocked = new Set(match.traps.map(key));
+  for (const door of match.map.doors)
+    if ((match.doorLockedUntil.get(door.id) ?? 0) > now) blocked.add(key(door));
+  blocked.add(key(extra));
+  return reachablePaths(match.map, match.thief, blocked).has(
+    key(match.map.gift),
+  );
+}
+export function useAbility(
+  match: CanonicalMatch,
+  playerId: string,
+  ability: Ability,
+  now: number,
+): { error?: ErrorCode; result?: ReturnType<typeof finishMatch> } {
+  if (match.result) return { error: 'WRONG_PHASE' };
+  if (now >= match.deadline)
+    return { error: 'WRONG_PHASE', result: finishMatch(match, 'time_expired') };
+  const required = ability.kind === 'disable' ? 'operator' : 'saboteur';
+  if (match.roles.get(playerId) !== required) return { error: 'FORBIDDEN' };
+  if (required === 'operator' && now < match.lockdownUntil)
+    return { error: 'LOCKDOWN' };
+  const readyAt =
+    ability.kind === 'disable'
+      ? match.operatorReadyAt
+      : ability.kind === 'place-trap'
+        ? match.trapPlacementReadyAt
+        : match.doorLockReadyAt;
+  if (now < readyAt) return { error: 'COOLDOWN' };
+  if (ability.kind === 'disable') {
+    for (const trap of match.traps) {
+      const distance = Math.max(
+        Math.abs(trap.x - match.thief.x),
+        Math.abs(trap.y - match.thief.y),
+      );
+      if (distance > 0 && distance <= match.balance.operatorRangeTiles)
+        trap.disabledUntil = Math.max(
+          trap.disabledUntil ?? 0,
+          now + match.balance.operatorDisableDurationMs,
+        );
+    }
+    match.operatorReadyAt = now + match.balance.operatorDisableCooldownMs;
+    return {};
+  }
+  if (ability.kind === 'place-trap') {
+    const p = ability.position;
+    if (
+      match.map.tiles[p.y]?.[p.x] !== 'floor' ||
+      key(p) === key(match.thief) ||
+      key(p) === key(match.map.gift) ||
+      match.traps.some((t) => key(t) === key(p)) ||
+      match.traps.length >= match.balance.maxTraps ||
+      !safeRoute(match, now, p)
+    )
+      return { error: 'ACTION_REJECTED' };
+    match.traps.push({ id: randomUUID(), x: p.x, y: p.y });
+    match.trapPlacementReadyAt = now + match.balance.trapPlacementCooldownMs;
+    return {};
+  }
+  const door = match.map.doors.find((door) => door.id === ability.doorId);
+  if (
+    !door ||
+    (match.doorLockedUntil.get(door.id) ?? 0) > now ||
+    key(door) === key(match.thief) ||
+    !safeRoute(match, now, door)
+  )
+    return { error: 'ACTION_REJECTED' };
+  match.doorLockedUntil.set(door.id, now + match.balance.doorLockDurationMs);
+  match.doorLockReadyAt = now + match.balance.doorLockCooldownMs;
+  return {};
+}

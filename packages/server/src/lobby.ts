@@ -11,6 +11,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
+import { useAbility, type Ability } from './abilities.js';
 import {
   FOUR_PLAYER_RULES,
   type ClientToServerEvents,
@@ -44,9 +45,18 @@ const leaveRequest = z.strictObject({ requestId });
 const moveRequest = leaveRequest.extend({
   direction: z.enum(['north', 'east', 'south', 'west']),
 });
+const coordinate = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const placeRequest = leaveRequest.extend({
+  position: z.strictObject({ x: coordinate, y: coordinate }),
+});
+const lockRequest = leaveRequest.extend({ doorId: z.string().min(1).max(64) });
 const scheduleSnapshots = (tick: () => void) => {
   const timer = setInterval(tick, FOUR_PLAYER_RULES.snapshotIntervalMs);
   return () => clearInterval(timer);
+};
+const scheduleDeadline = (expire: () => void, delay: number) => {
+  const timer = setTimeout(expire, Math.min(delay, 2_147_483_647));
+  return () => clearTimeout(timer);
 };
 
 /** Server-authoritative room lifecycle, movement and recipient snapshots. */
@@ -54,6 +64,10 @@ export function createLobbyServer(
   now: () => number = () => performance.now(),
   matchOptions: MatchOptions = {},
   schedule: (tick: () => void) => () => void = scheduleSnapshots,
+  deadlineSchedule: (
+    expire: () => void,
+    delay: number,
+  ) => () => void = scheduleDeadline,
 ) {
   const http = createServer();
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
@@ -64,14 +78,22 @@ export function createLobbyServer(
   const memberships = new Map<string, string>();
   const matches = new Map<string, CanonicalMatch>();
   const snapshotStops = new Map<string, () => void>();
+  const deadlineStops = new Map<string, () => void>();
   function stopSnapshots(code: string) {
     snapshotStops.get(code)?.();
     snapshotStops.delete(code);
+    deadlineStops.get(code)?.();
+    deadlineStops.delete(code);
   }
   function sendSnapshots(code: string) {
     const match = matches.get(code);
     if (!match || match.result) return;
     const time = now();
+    if (time >= match.deadline) {
+      const result = terminal(code, 'time_expired');
+      if (result) sendResult(code, result);
+      return;
+    }
     for (const member of rooms.get(code)!)
       io.to(member.socketId).emit(
         'match:state',
@@ -163,6 +185,9 @@ export function createLobbyServer(
       'room:leave',
       'match:start',
       'thief:move',
+      'operator:disable',
+      'saboteur:place-trap',
+      'saboteur:lock-door',
     ] as const) {
       socket.on(event, (...args: unknown[]) => {
         // Socket.IO appends its ACK after all wire arguments, including when payload is absent.
@@ -208,13 +233,22 @@ export function createLobbyServer(
               ? joinRequest
               : event === 'thief:move'
                 ? moveRequest
-                : leaveRequest;
+                : event === 'saboteur:place-trap'
+                  ? placeRequest
+                  : event === 'saboteur:lock-door'
+                    ? lockRequest
+                    : leaveRequest;
         const result = schema.safeParse(payload);
         if (!result.success) {
           fail('INVALID_REQUEST');
           return;
         }
-        if (event === 'thief:move') {
+        if (
+          event === 'thief:move' ||
+          event === 'operator:disable' ||
+          event === 'saboteur:place-trap' ||
+          event === 'saboteur:lock-door'
+        ) {
           const code = memberships.get(socket.id);
           if (!code) {
             fail('NOT_IN_ROOM');
@@ -228,17 +262,34 @@ export function createLobbyServer(
           const member = rooms
             .get(code)!
             .find((member) => member.socketId === socket.id)!;
-          const outcome = moveThief(
-            match,
-            member.playerId,
-            (result.data as z.infer<typeof moveRequest>).direction,
-            time,
-          );
+          const action: Ability =
+            event === 'operator:disable'
+              ? { kind: 'disable' }
+              : event === 'saboteur:place-trap'
+                ? {
+                    kind: 'place-trap',
+                    position: (result.data as z.infer<typeof placeRequest>)
+                      .position,
+                  }
+                : {
+                    kind: 'lock-door',
+                    doorId: (result.data as z.infer<typeof lockRequest>).doorId,
+                  };
+          const outcome =
+            event === 'thief:move'
+              ? moveThief(
+                  match,
+                  member.playerId,
+                  (result.data as z.infer<typeof moveRequest>).direction,
+                  time,
+                )
+              : useAbility(match, member.playerId, action, time);
           if (outcome.result) stopSnapshots(code);
           if (outcome.error) fail(outcome.error);
           else ack({ ok: true, requestId: id });
           if (outcome.result) sendResult(code, outcome.result);
-          else if (outcome.lockdown) sendSnapshots(code);
+          else if ('lockdown' in outcome && outcome.lockdown)
+            sendSnapshots(code);
           return;
         }
         if (event === 'match:start') {
@@ -289,6 +340,26 @@ export function createLobbyServer(
             schedule(() => {
               if (matches.get(code) === prepared) sendSnapshots(code);
             }),
+          );
+          const expire = () => {
+            if (matches.get(code) !== prepared || prepared.result) return;
+            const delay = prepared.deadline - now();
+            if (delay > 0) {
+              deadlineStops.set(
+                code,
+                deadlineSchedule(expire, Math.ceil(delay)),
+              );
+              return;
+            }
+            const result = terminal(code, 'time_expired');
+            if (result) sendResult(code, result);
+          };
+          deadlineStops.set(
+            code,
+            deadlineSchedule(
+              expire,
+              Math.max(0, Math.ceil(prepared.deadline - now())),
+            ),
           );
           return;
         }
