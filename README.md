@@ -56,7 +56,7 @@ resolve and load the shared TypeScript workspace package.
 For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
 `q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
 The lobby server command is documented below. The React menu and lobby run on mock data (below); the
-Phaser application remains in Issue #4.
+isolated Phaser preview uses the same Vite server.
 
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
 TypeScript project references build shared declarations first; package root
@@ -81,6 +81,28 @@ Open the URL Vite prints. The client does not connect to the lobby server yet.
 Joining with `GONE22`, `FULL22` or `FAKE22` demonstrates failures; other
 six-character codes succeed. The room boundary is
 `packages/client/src/room/client.ts`; `main.tsx` selects the mock.
+
+### Phaser maze preview (development only)
+
+Run the client command above and open `/maze.html` on the URL printed by Vite.
+The default page still opens the mock menu. The preview has its own React root
+and a synthetic 9 × 7 fixture in `packages/client/src/dev/maze.ts`. Rows use
+`tiles[y][x]` order. Only the drawing is angled. No server, gameplay map,
+role view, or action callbacks are involved. The production build uses only
+the normal menu entry.
+
+To check cleanup, alternate **Unmount** and **Mount**. After a frame, expect
+zero canvases while unmounted and one angled maze with raised teal walls and
+gold floors while mounted. Check that window and document listener counts
+return to baseline and the animation loop stops after unmount.
+
+Issue #4 verification against main `4b4b699dfcf56f9c8ee41f8f9b7285fbde8e8136`:
+typecheck, 303 Vitest tests, lint, format check and client build passed.
+The build contained only the menu entry. In headless Edge, ten toggle cycles
+left one canvas and one pending animation frame when mounted, zero of each
+after unmount, and no accumulated Phaser listeners. Desktop and narrow viewport
+screenshots were visually inspected. Vitest uses a mocked game for early
+unmount and repeated disposal checks.
 
 ### Lobby server
 
