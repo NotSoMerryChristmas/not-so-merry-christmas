@@ -194,9 +194,9 @@ extension, without conversion or regeneration.
 ## Target versus current behavior
 
 The images and rules describe approved targets, not completed features. Current
-Phaser development rendering remains angled. Server/shared implements 6/10 trap
+Phaser development rendering uses a top-down square grid. Server/shared implements 6/10 trap
 defaults, selected-direction disable and removal, with exact shared requests.
-Navigator planning tools and new role controls are not claimed complete.
+Navigator planning is available in the preview. Live role controls remain pending.
 See [Contracts](CONTRACTS.md) for the baseline and approved migration #34/#35. Emir, Sena and
 Alp must coordinate affected server/shared, React/store and Phaser/adapter changes
 before dependent implementation. This documentation does not expand #13's active

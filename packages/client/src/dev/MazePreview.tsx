@@ -1,39 +1,68 @@
-import Phaser from 'phaser';
-import { MazeScene } from './MazeScene.js';
-import { height, width } from './maze.js';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { PhaserAdapter, RenderView } from '@nsmc/shared';
+import { createPhaserAdapter } from '../factory/adapter.js';
 
-// React 19 runs the ref cleanup when the host leaves the tree.
-export function mountMaze(parent: HTMLDivElement | null) {
-  if (!parent) return;
-  let game: Phaser.Game | undefined;
-  // StrictMode can dispose the first mount before the browser paints.
-  const frame = requestAnimationFrame(() => {
-    game = new Phaser.Game({
-      parent,
-      type: Phaser.CANVAS,
-      width,
-      height,
-      backgroundColor: '#102333',
-      scene: MazeScene,
-      banner: false,
-      autoFocus: false,
-      audio: { noAudio: true },
-      input: { keyboard: false, mouse: false, touch: false },
+export function MazePreview({ view }: { view: RenderView | null }) {
+  const host = useRef<HTMLDivElement>(null);
+  const adapter = useRef<PhaserAdapter | null>(null);
+  const [tool, select] = useState<'guess' | 'path' | null>(null);
+  useLayoutEffect(() => {
+    const instance = createPhaserAdapter(host.current!, {
+      onMove() {},
+      onPlaceTrap() {},
+      onLockDoor() {},
+      onRemoveTrap() {},
     });
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    game?.destroy(true);
-    game = undefined;
-  };
-}
-
-export function MazePreview() {
+    adapter.current = instance;
+    return () => {
+      instance.destroy();
+      adapter.current = null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    adapter.current?.setView(view);
+    if (view?.kind !== 'navigator') select(null);
+  }, [view]);
   return (
-    <div
-      ref={mountMaze}
-      role="img"
-      aria-label="Angled maze with raised teal walls and gold floors"
-    />
+    <>
+      {view?.kind === 'saboteur' && (
+        <p>
+          Installed traps · {view.traps.length} / {view.maxTraps}
+        </p>
+      )}
+      {view?.kind === 'navigator' && (
+        <section aria-label="Local planning">
+          <p>
+            Mark a guess or trace a route one tile at a time. Only you see it.
+          </p>
+          <nav>
+            {(['guess', 'path'] as const).map((mode) => (
+              <button
+                key={mode}
+                aria-pressed={mode === tool}
+                onClick={() => {
+                  const next = mode === tool ? null : mode;
+                  adapter.current?.setNavigatorTool(next);
+                  select(next);
+                }}
+              >
+                {mode}
+              </button>
+            ))}
+            <button onClick={() => adapter.current?.clearNavigatorGuess()}>
+              Clear guess
+            </button>
+            <button onClick={() => adapter.current?.clearNavigatorPath()}>
+              Clear path
+            </button>
+          </nav>
+        </section>
+      )}
+      <div
+        ref={host}
+        role="img"
+        aria-label={view ? view.kind + ' factory preview' : 'Cleared preview'}
+      />
+    </>
   );
 }

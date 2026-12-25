@@ -1,8 +1,8 @@
 # Four-player MVP Contracts
 
 Status: implemented four-player server/shared wire baseline, including the #35
-migration specified in #34. React selection/removal controls and Phaser Navigator
-tools remain consumer work in #25/#26; interface declarations do not implement UI.
+migration specified in #34. Phaser Navigator tools run in the development preview.
+Live React selection/removal controls and integration remain pending.
 [GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) distinguish remaining targets.
 
 ## Approved target versus current baseline
@@ -12,8 +12,8 @@ tools remain consumer work in #25/#26; interface declarations do not implement U
 | Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | React selection/expiry UI remains #26                                                                      |
 | Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                                           |
 | Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Consumer controls remain #25/#26                                                                           |
-| Navigator tools | Client-only adapter methods declared; no network events           | Local annotations and lifecycle implementation remain #25/#26                                              |
-| Presentation    | Existing development renderer is angled                           | Top-down square grid; common underlying geometry for Navigator and Saboteur; no protocol coordinate change |
+| Navigator tools | Client-only guess and path overlays in the preview                | Integrate live role controls and match lifecycle                                                           |
+| Presentation    | Top-down square grid in the development preview                   | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change                       |
 
 The server/shared baseline implements the exact reviewed payloads below;
 old requestId-only Operator payloads are rejected. Consumers must use this revision
