@@ -17,12 +17,12 @@ Roles are assigned randomly when the host starts a room with exactly four player
 Use external voice communication: there is no in-game chat, account system or
 reconnect recovery.
 
-| Role          | Authorized information                                                                               | Current controls and remaining work                                                                                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Thief**     | Immediate 3×3 local blocked/walkable tiles; no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown                       |
-| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states      | Guide the Thief by voice. Private guess marker/path tools work in the development preview; live controls remain #26                                                         |
-| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances  | Live scanner is available. Selected-direction disable and selection-expiry controls remain #26; server support is implemented                                               |
-| **Saboteur**  | Full maze, live Thief position, traps and door states                                                | Click/tap an eligible floor to request a trap, or use an open door/the door buttons to request a lock. Live trap removal remains #26; server/adapter support is implemented |
+| Role          | Authorized information                                                                               | Current controls and remaining work                                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Thief**     | Immediate 3×3 local blocked/walkable tiles; no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
+| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states      | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
+| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances  | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
+| **Saboteur**  | Full maze, live Thief position, traps and door states                                                | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
 Saboteur wins if the initial **10-minute** timer expires first. There is no
@@ -86,8 +86,8 @@ This is a project in development, **not a release-ready submission**.
   and spawn, movement, role-specific snapshots, abilities, trap removal,
   lockdown/recovery, timer and terminal results; live menu/lobby, role screens,
   Phaser maps and PNG artwork are integrated at the foundation level.
-- **Pending #26:** live Operator selection/expiry, Saboteur removal controls,
-  Navigator planning controls, and remaining interface polish/accessibility checks.
+- **#26 in progress:** Operator selection/expiry, Saboteur removal and Navigator
+  planning controls are live; interface polish and accessibility checks remain.
 - **Pending #27:** audio playback, volume/mute and lifecycle/privacy integration.
   Original audio assets are prepared; their presence is not completed audio support.
 - **#14 remains open:** backend bot/wire/bundle tests are merged; final same-revision

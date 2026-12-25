@@ -9,10 +9,13 @@ import {
   type RenderView,
   type Role,
   type RoomJoined,
+  type TrapDirection,
+  type TrapId,
 } from '@nsmc/shared';
 import type { RoomClient, RoomResult } from './client.js';
 import {
   actionErrorMessage,
+  disableErrorMessage,
   errorMessage,
   startErrorMessage,
 } from './messages.js';
@@ -31,9 +34,19 @@ export interface RoomState {
   readonly error: string | null;
   /** Message for the last rejected gameplay action. */
   readonly actionError: string | null;
+  /** Operator's chosen direction, bound to the scan it was chosen from. */
+  readonly selection: OperatorSelection | null;
 }
 
-type Action = 'move' | 'place-trap' | 'lock-door';
+export interface OperatorSelection {
+  readonly direction: TrapDirection;
+  /** The original scan's token; later snapshots never replace it. */
+  readonly scanToken: string;
+  /** Local estimate: that scan's receipt time plus the scan lifetime. */
+  readonly expiresAt: number;
+}
+
+type Action = 'move' | 'place-trap' | 'lock-door' | 'disable' | 'remove-trap';
 
 const initial: RoomState = {
   session: null,
@@ -43,10 +56,41 @@ const initial: RoomState = {
   pending: null,
   error: null,
   actionError: null,
+  selection: null,
 };
 
-export function createRoomStore(client: RoomClient) {
+/** Remaining selection time for display; the server may expire it earlier. */
+export function selectionRemainingMs(
+  selection: OperatorSelection,
+  now: number,
+): number {
+  return Math.max(0, selection.expiresAt - now);
+}
+
+/**
+ * Keeps a selection only while its direction is still in the latest authorized
+ * scanner of the same match; it is never moved to a newer scan.
+ */
+function keepSelection(
+  selection: OperatorSelection | null,
+  previous: MatchState | null,
+  next: MatchState,
+): OperatorSelection | null {
+  if (!selection || previous?.matchId !== next.matchId) return null;
+  if (next.view.kind !== 'operator') return null;
+  return next.view.trapDirections.includes(selection.direction)
+    ? selection
+    : null;
+}
+
+export function createRoomStore(
+  client: RoomClient,
+  // Local clock for scan receipt times; replaceable in tests.
+  now: () => number = () => Date.now(),
+) {
   let state: RoomState = initial;
+  // Receipt time of the latest snapshot, i.e. of its Operator scan.
+  let receivedAt = 0;
   const listeners = new Set<() => void>();
   // One request per action kind in flight, so held keys cannot flood the
   // server's per-connection request limit. Not an authority on cooldowns.
@@ -68,9 +112,11 @@ export function createRoomStore(client: RoomClient) {
         break;
       case 'match':
         if (!state.session || state.result) break;
+        receivedAt = now();
         // Full replacement: a locked snapshot never keeps the previous view.
         set({
           match: event.payload,
+          selection: keepSelection(state.selection, state.match, event.payload),
           role: event.payload.role,
           pending: state.pending === 'start' ? null : state.pending,
           error: state.pending === 'start' ? null : state.error,
@@ -78,7 +124,12 @@ export function createRoomStore(client: RoomClient) {
         break;
       case 'finished':
         if (!state.session) break;
-        set({ match: null, result: event.payload, actionError: null });
+        set({
+          match: null,
+          result: event.payload,
+          actionError: null,
+          selection: null,
+        });
         break;
       case 'closed': {
         const leftByChoice = state.pending === 'leave';
@@ -118,7 +169,12 @@ export function createRoomStore(client: RoomClient) {
     }
   }
 
-  async function act(action: Action, request: () => Promise<RoomResult>) {
+  async function act(
+    action: Action,
+    request: () => Promise<RoomResult>,
+    settled?: (result: RoomResult) => void,
+    message: (code: ErrorCode) => string = actionErrorMessage,
+  ) {
     // Lockdown removes all gameplay input; the server would reject it anyway.
     if (!state.match || state.match.view.kind === 'locked') return;
     if (inFlight.has(action)) return;
@@ -126,11 +182,11 @@ export function createRoomStore(client: RoomClient) {
     set({ actionError: null });
     try {
       const result = await request();
-      if (!result.ok && state.match)
-        set({ actionError: actionErrorMessage(result.code) });
+      if (!state.match) return;
+      settled?.(result);
+      if (!result.ok) set({ actionError: message(result.code) });
     } catch {
-      if (state.match)
-        set({ actionError: actionErrorMessage('INTERNAL_ERROR') });
+      if (state.match) set({ actionError: message('INTERNAL_ERROR') });
     } finally {
       inFlight.delete(action);
     }
@@ -186,6 +242,47 @@ export function createRoomStore(client: RoomClient) {
     },
     async lockDoor(doorId: DoorId) {
       await act('lock-door', () => client.lockDoor(doorId));
+    },
+    /** Selects a direction of the current scan; choosing it again clears it. */
+    select(direction: TrapDirection) {
+      const view = state.match?.view;
+      if (view?.kind !== 'operator') return;
+      if (state.selection?.direction === direction) {
+        set({ selection: null });
+        return;
+      }
+      if (!view.trapDirections.includes(direction)) return;
+      set({
+        actionError: null,
+        selection: {
+          direction,
+          scanToken: view.scanToken,
+          expiresAt: receivedAt + FOUR_PLAYER_RULES.operatorScanTtlMs,
+        },
+      });
+    },
+    async disable() {
+      const sent = state.selection;
+      // An expired selection is not sent; the Operator chooses again.
+      if (!sent || selectionRemainingMs(sent, now()) <= 0) return;
+      await act(
+        'disable',
+        () => client.disable(sent.direction, sent.scanToken),
+        (result) => {
+          // Used, or unavailable: either way the token is spent or dead.
+          // A newer selection made meanwhile is kept.
+          const done = result.ok || result.code === 'ACTION_REJECTED';
+          if (done && state.selection === sent) set({ selection: null });
+        },
+        disableErrorMessage,
+      );
+    },
+    async removeTrap(trapId: TrapId) {
+      const view = state.match?.view;
+      // Only IDs from the Saboteur's own authorized trap list are sent.
+      if (view?.kind !== 'saboteur') return;
+      if (!view.traps.some((trap) => trap.id === trapId)) return;
+      await act('remove-trap', () => client.removeTrap(trapId));
     },
   };
 }

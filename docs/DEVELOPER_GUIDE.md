@@ -42,7 +42,7 @@ TypeScript project references build shared declarations first; package root
 directories and ESLint import restrictions prevent crossing application internals.
 Shared must not depend on either application. The shared gameplay contract baseline
 is defined in `packages/shared/src` and [CONTRACTS.md](CONTRACTS.md);
-server/shared migration is implemented. The live UI/Phaser foundation is merged; the remaining selection/removal/planning controls and polish belong to #26.
+server/shared migration is implemented. The live UI/Phaser foundation and the Operator, Saboteur removal and Navigator controls are merged; remaining polish belongs to #26.
 
 CI runs the same four checks for pull requests and pushes to `main` in one
 standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
@@ -71,8 +71,15 @@ result screen. Thief, Navigator and Saboteur maps use the #25 Phaser adapter
 (`createPhaserAdapter`, passed in `main.tsx`). The map follows the store
 directly, so lockdown, Operator, finish, room closure and a lost connection
 clear the world and its input in the same update; heist gameplay requests are
-not sent while locked. Operator selected-direction disable, Saboteur trap
-removal and Navigator tools are #26.
+not sent while locked.
+
+Role controls (#26): the Operator picks a detected scanner direction; the store
+keeps that scan's token and a local estimate of 5 s from its receipt, never
+moving the choice to a newer scan. It clears on use, rejection, a vanished
+direction, lockdown, a new match, finish, closure and disconnect, and an expired
+choice is not sent. The Saboteur removes a trap by tapping it or with its Remove
+button; only IDs from its own trap list are sent. Navigator Guess/Path/Clear
+buttons call the adapter's local tools and send nothing.
 
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.
@@ -110,8 +117,8 @@ supplies a fresh authorized snapshot on recovery. Also clear before a new match.
 A primary press requests a move on an adjacent walkable Thief cell. For
 Saboteur, a completed short tap/click on an installed trap requests removal,
 an open door requests locking and empty floor requests placement. Map drags,
-pointer cancellation and cleared views cancel pending actions. Live removal
-controls remain pending #26; the preview callbacks do not send requests. Navigator annotations stay local.
+pointer cancellation and cleared views cancel pending actions. Removal
+requests go out only from the live client; the preview callbacks send none. Navigator annotations stay local.
 The preview supplies no-op gameplay callbacks. Reduced motion freezes cosmetic animation.
 
 **Current artwork.** The renderer uses the approved #42 PNG pack. See its
@@ -150,8 +157,7 @@ Socket.IO clients on ephemeral loopback ports with automatic reconnection disabl
 Run `npx --yes pnpm@10.34.10 test` to verify creation/joining, capacity, strict
 payloads, identity, request IDs/rate limiting, ACK ordering, host transfer, leave,
 and disconnect, plus server movement, projections, lockdown and terminal results.
-The live room/role baseline is merged. Operator selected-direction disable,
-Saboteur removal and Navigator tool controls remain pending #26, and full
+The live room/role baseline and the #26 role controls are merged; full
 integrated gameplay/security validation is not complete.
 
 ## Current verification and production workflow

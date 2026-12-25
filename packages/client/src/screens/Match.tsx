@@ -4,19 +4,22 @@ import type {
   DoorId,
   MatchState,
   OperatorView,
+  PhaserAdapter,
   PhaserCallbacks,
   Position,
   Role,
   SaboteurView,
   ThiefView,
   TrapDirection,
+  TrapId,
 } from '@nsmc/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   MapView,
   type CreatePhaserAdapter,
   type MapSource,
 } from '../game/MapView.js';
+import { selectionRemainingMs, type OperatorSelection } from '../room/store.js';
 
 export const ROLE_NAMES: Readonly<Record<Role, string>> = {
   thief: 'Thief',
@@ -82,7 +85,13 @@ interface Props {
   readonly onMove: (direction: Direction) => void;
   readonly onPlaceTrap: (position: Position) => void;
   readonly onLockDoor: (doorId: DoorId) => void;
+  readonly selection: OperatorSelection | null;
+  readonly onSelect: (direction: TrapDirection) => void;
+  readonly onDisable: () => void;
+  readonly onRemoveTrap: (trapId: TrapId) => void;
   readonly onLeave: () => void;
+  /** Clock for the selection countdown; tests pass a fixed one. */
+  readonly now?: () => number;
 }
 
 export function Match(props: Props) {
@@ -92,12 +101,18 @@ export function Match(props: Props) {
   const active =
     match.view.kind === 'locked' ? null : (match as ActiveMatchState);
 
-  // Navigator trap removal and planning tools belong to #26; not wired here.
   const callbacks: PhaserCallbacks = {
     onMove: props.onMove,
     onPlaceTrap: props.onPlaceTrap,
     onLockDoor: props.onLockDoor,
-    onRemoveTrap: () => {},
+    onRemoveTrap: props.onRemoveTrap,
+  };
+  // Navigator tools talk to the mounted adapter; local only, no requests.
+  const adapter = useRef<PhaserAdapter | null>(null);
+  const [adapterVersion, setAdapterVersion] = useState(0);
+  const onAdapter = (next: PhaserAdapter | null) => {
+    adapter.current = next;
+    setAdapterVersion((version) => version + 1);
   };
 
   return (
@@ -125,14 +140,35 @@ export function Match(props: Props) {
           callbacks={callbacks}
           createAdapter={props.createAdapter}
           label={`${ROLE_NAMES[match.role]} map`}
+          onAdapter={onAdapter}
+        />
+      )}
+      {active?.view.kind === 'navigator' && (
+        // A new adapter starts with no tool, so the buttons start over too.
+        <NavigatorTools
+          key={adapterVersion}
+          adapter={adapter}
+          available={props.createAdapter !== undefined}
         />
       )}
       {active?.view.kind === 'thief' && (
         <ThiefControls view={active.view} onMove={props.onMove} />
       )}
-      {active?.view.kind === 'operator' && <Scanner view={active.view} />}
+      {active?.view.kind === 'operator' && (
+        <Scanner
+          view={active.view}
+          selection={props.selection}
+          now={(props.now ?? Date.now)()}
+          onSelect={props.onSelect}
+          onDisable={props.onDisable}
+        />
+      )}
       {active?.view.kind === 'saboteur' && (
-        <SaboteurPanel view={active.view} onLockDoor={props.onLockDoor} />
+        <SaboteurPanel
+          view={active.view}
+          onLockDoor={props.onLockDoor}
+          onRemoveTrap={props.onRemoveTrap}
+        />
       )}
 
       <button
@@ -210,11 +246,52 @@ function ThiefControls({
   );
 }
 
-function Scanner({ view }: { readonly view: OperatorView }) {
+function Scanner({
+  view,
+  selection,
+  now,
+  onSelect,
+  onDisable,
+}: {
+  readonly view: OperatorView;
+  readonly selection: OperatorSelection | null;
+  readonly now: number;
+  readonly onSelect: (direction: TrapDirection) => void;
+  readonly onDisable: () => void;
+}) {
   const detected = new Set(view.trapDirections);
   const names = TRAP_DIRECTIONS.filter(({ direction }) =>
     detected.has(direction),
   ).map(({ label }) => label);
+  const remaining = selection ? selectionRemainingMs(selection, now) : 0;
+  const ready = view.abilityCooldownMs <= 0;
+  const canDisable = selection !== null && remaining > 0 && ready;
+  const selectedName = TRAP_DIRECTIONS.find(
+    ({ direction }) => direction === selection?.direction,
+  )?.label;
+
+  const cell = ({ direction, label }: (typeof TRAP_DIRECTIONS)[number]) => {
+    const hit = detected.has(direction);
+    const chosen = selection?.direction === direction;
+    return (
+      <button
+        key={direction}
+        type="button"
+        className={[hit && 'hit', chosen && 'selected']
+          .filter(Boolean)
+          .join(' ')}
+        aria-label={`${label}: ${hit ? 'trap detected' : 'no trap'}`}
+        aria-pressed={chosen}
+        aria-disabled={!hit && !chosen}
+        onClick={() => {
+          if (hit || chosen) onSelect(direction);
+        }}
+      >
+        {direction}
+      </button>
+    );
+  };
+
   return (
     <div className="panel">
       <p aria-live="polite">
@@ -222,26 +299,94 @@ function Scanner({ view }: { readonly view: OperatorView }) {
           ? `Traps detected: ${names.join(', ')}.`
           : 'No traps detected nearby.'}
       </p>
-      <div className="scanner" aria-hidden="true">
-        {TRAP_DIRECTIONS.slice(0, 4).map(({ direction }) => (
-          <span
-            key={direction}
-            className={detected.has(direction) ? 'hit' : ''}
-          >
-            {direction}
-          </span>
-        ))}
-        <span className="center">You</span>
-        {TRAP_DIRECTIONS.slice(4).map(({ direction }) => (
-          <span
-            key={direction}
-            className={detected.has(direction) ? 'hit' : ''}
-          >
-            {direction}
-          </span>
-        ))}
+      <div className="scanner" role="group" aria-label="Scanner directions">
+        {TRAP_DIRECTIONS.slice(0, 4).map(cell)}
+        <span className="center" aria-hidden="true">
+          You
+        </span>
+        {TRAP_DIRECTIONS.slice(4).map(cell)}
       </div>
+      <p aria-live="polite">
+        {!selection
+          ? 'Select a detected direction to disable its trap.'
+          : remaining > 0
+            ? `Selected: ${selectedName}. Use within ${Math.ceil(remaining / 100) / 10} s.`
+            : 'Selection expired. Select a direction again.'}
+      </p>
+      <button
+        type="button"
+        aria-disabled={!canDisable}
+        onClick={() => {
+          if (canDisable) onDisable();
+        }}
+      >
+        Disable trap
+      </button>
       <p>{readiness(view.abilityCooldownMs, 'Disable ability is ready.')}</p>
+    </div>
+  );
+}
+
+function NavigatorTools({
+  adapter,
+  available,
+}: {
+  readonly adapter: { readonly current: PhaserAdapter | null };
+  readonly available: boolean;
+}) {
+  const [tool, setTool] = useState<'guess' | 'path' | null>(null);
+  const choose = (next: 'guess' | 'path') => {
+    const chosen = tool === next ? null : next;
+    adapter.current?.setNavigatorTool(chosen);
+    setTool(chosen);
+  };
+  return (
+    <div className="panel">
+      <div className="tools" role="group" aria-label="Planning tools">
+        <button
+          type="button"
+          aria-pressed={tool === 'guess'}
+          aria-disabled={!available}
+          onClick={() => {
+            if (available) choose('guess');
+          }}
+        >
+          Guess
+        </button>
+        <button
+          type="button"
+          aria-pressed={tool === 'path'}
+          aria-disabled={!available}
+          onClick={() => {
+            if (available) choose('path');
+          }}
+        >
+          Path
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          aria-disabled={!available}
+          onClick={() => adapter.current?.clearNavigatorGuess()}
+        >
+          Clear guess
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          aria-disabled={!available}
+          onClick={() => adapter.current?.clearNavigatorPath()}
+        >
+          Clear path
+        </button>
+      </div>
+      <p className="hint">
+        {tool === 'guess'
+          ? 'Tap a floor or door tile to mark where you think the Thief is.'
+          : tool === 'path'
+            ? 'Tap or drag through neighbouring tiles to draw a route.'
+            : 'Marks stay on your screen only; the team does not see them.'}
+      </p>
     </div>
   );
 }
@@ -249,9 +394,11 @@ function Scanner({ view }: { readonly view: OperatorView }) {
 function SaboteurPanel({
   view,
   onLockDoor,
+  onRemoveTrap,
 }: {
   readonly view: SaboteurView;
   readonly onLockDoor: (doorId: DoorId) => void;
+  readonly onRemoveTrap: (trapId: TrapId) => void;
 }) {
   const lockReady = view.doorLockCooldownMs <= 0;
   const locks = new Map(view.doors.map((door) => [door.id, door]));
@@ -262,8 +409,29 @@ function SaboteurPanel({
         {readiness(view.trapPlacementCooldownMs, 'You can place a trap.')}
       </p>
       <p className="hint">
-        Select an empty floor tile on the map to place a trap.
+        Select an empty floor tile on the map to place a trap, or a trap to
+        remove it. Removing does not shorten the placement wait.
       </p>
+      <ul aria-label="Traps">
+        {view.traps.map((trap) => (
+          <li key={trap.id}>
+            <span className="name">
+              Trap at ({trap.x}, {trap.y})
+              {trap.disabledRemainingMs > 0
+                ? ` – disabled, ${Math.ceil(trap.disabledRemainingMs / 1000)} s`
+                : ''}
+            </span>
+            <button
+              type="button"
+              className="secondary small"
+              aria-label={`Remove trap at (${trap.x}, ${trap.y})`}
+              onClick={() => onRemoveTrap(trap.id)}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
       <p>{readiness(view.doorLockCooldownMs, 'You can lock a door.')}</p>
       <ul aria-label="Doors">
         {view.map.doors.map((door) => {

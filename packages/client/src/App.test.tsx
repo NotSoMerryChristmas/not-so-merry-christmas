@@ -2,8 +2,9 @@ import type { LobbyState, MatchState } from '@nsmc/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { App } from './App.js';
+import type { CreatePhaserAdapter } from './game/MapView.js';
 import { createMockRoomClient } from './room/mockClient.js';
-import { createRoomStore } from './room/store.js';
+import { createRoomStore, type OperatorSelection } from './room/store.js';
 import { Finished } from './screens/Finished.js';
 import { Lobby } from './screens/Lobby.js';
 import { formatClock, Match, readiness } from './screens/Match.js';
@@ -75,13 +76,17 @@ test('only the host sees Start, enabled only with four players', () => {
   );
 });
 
-function matchHtml(match: MatchState) {
+function matchHtml(
+  match: MatchState,
+  selection: OperatorSelection | null = null,
+  createAdapter?: CreatePhaserAdapter,
+) {
   return renderToStaticMarkup(
     <Match
       match={match}
       actionError={null}
       leaving={false}
-      createAdapter={undefined}
+      createAdapter={createAdapter}
       mapSource={{
         getState: () => {
           throw new Error('not read without an adapter');
@@ -91,7 +96,12 @@ function matchHtml(match: MatchState) {
       onMove={() => {}}
       onPlaceTrap={() => {}}
       onLockDoor={() => {}}
+      selection={selection}
+      onSelect={() => {}}
+      onDisable={() => {}}
+      onRemoveTrap={() => {}}
       onLeave={() => {}}
+      now={() => 1000}
     />,
   );
 }
@@ -173,6 +183,77 @@ test('saboteur lists doors with lock state', () => {
   });
   expect(html).toContain('Traps: 1 / 10.');
   expect(html).toContain('Door at (1, 0) – locked, 5 s');
+  expect(html).toContain('Trap at (2, 0)');
+  expect(html).toContain('aria-label="Remove trap at (2, 0)"');
+});
+
+const operatorState: MatchState = {
+  matchId: 'm1',
+  phase: 'playing',
+  remainingMs: 1000,
+  role: 'operator',
+  view: {
+    kind: 'operator',
+    scanToken: 'token',
+    trapDirections: ['NE'],
+    abilityCooldownMs: 0,
+  },
+};
+
+test('operator can choose only detected directions', () => {
+  const html = matchHtml(operatorState);
+  expect(html).toMatch(
+    /aria-label="North-east: trap detected" aria-pressed="false" aria-disabled="false"/,
+  );
+  expect(html).toMatch(
+    /aria-label="South: no trap" aria-pressed="false" aria-disabled="true"/,
+  );
+  expect(html).toContain('Select a detected direction to disable its trap.');
+  expect(html).toMatch(/aria-disabled="true"[^>]*>Disable trap/);
+});
+
+test('operator sees the selection countdown and an expired selection', () => {
+  const live = matchHtml(operatorState, {
+    direction: 'NE',
+    scanToken: 'token',
+    expiresAt: 4200,
+  });
+  expect(live).toContain('Selected: North-east. Use within 3.2 s.');
+  expect(live).toMatch(/aria-pressed="true"/);
+  expect(live).toMatch(/aria-disabled="false"[^>]*>Disable trap/);
+
+  const expired = matchHtml(operatorState, {
+    direction: 'NE',
+    scanToken: 'token',
+    expiresAt: 1000,
+  });
+  expect(expired).toContain('Selection expired. Select a direction again.');
+  expect(expired).toMatch(/aria-disabled="true"[^>]*>Disable trap/);
+});
+
+test('navigator gets local planning tools', () => {
+  const navigator: MatchState = {
+    matchId: 'm1',
+    phase: 'playing',
+    remainingMs: 1000,
+    role: 'navigator',
+    view: {
+      kind: 'navigator',
+      map: { width: 1, height: 1, tiles: [['floor']], doors: [] },
+      gift: { x: 0, y: 0 },
+    },
+  };
+  const html = matchHtml(navigator, null, () => {
+    throw new Error('static render does not mount the map');
+  });
+  expect(html).toContain('aria-label="Planning tools"');
+  expect(html).toMatch(/aria-pressed="false" aria-disabled="false"[^>]*>Guess/);
+  expect(html).toContain('Clear path');
+  expect(html).toContain('Marks stay on your screen only');
+  // Without a map factory the tools cannot do anything.
+  expect(matchHtml(navigator)).toMatch(
+    /aria-pressed="false" aria-disabled="true"[^>]*>Guess/,
+  );
 });
 
 test('result screen tells each side the outcome', () => {

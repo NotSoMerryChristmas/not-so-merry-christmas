@@ -58,13 +58,23 @@ interface Props {
   readonly callbacks: PhaserCallbacks;
   readonly createAdapter: CreatePhaserAdapter | undefined;
   readonly label: string;
+  /** Receives the mounted adapter (null after destroy) for Navigator tools. */
+  readonly onAdapter?: (adapter: PhaserAdapter | null) => void;
 }
 
-export function MapView({ source, callbacks, createAdapter, label }: Props) {
+export function MapView({
+  source,
+  callbacks,
+  createAdapter,
+  label,
+  onAdapter,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   // Callbacks are installed once per mount; they read the latest props.
   const latest = useRef(callbacks);
   latest.current = callbacks;
+  const report = useRef(onAdapter);
+  report.current = onAdapter;
 
   useEffect(() => {
     const element = container.current;
@@ -77,7 +87,9 @@ export function MapView({ source, callbacks, createAdapter, label }: Props) {
     };
     const adapter = createAdapter(element, stable);
     const unbind = bindMap(source, adapter);
+    report.current?.(adapter);
     return () => {
+      report.current?.(null);
       unbind();
       adapter.destroy();
     };
