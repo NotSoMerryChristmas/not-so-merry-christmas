@@ -606,3 +606,229 @@ describe('connection, room, handshake limits and stale resource cleanup', () => 
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+async function upgradeStatus(port: number, sid: string, origin?: string) {
+  return new Promise<number>((resolve, reject) => {
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      path: '/socket.io/?EIO=4&transport=websocket&sid=' + sid,
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        ...(origin ? { Origin: origin } : {}),
+      },
+    });
+    req.on('upgrade', (res, socket) => {
+      socket.destroy();
+      resolve(res.statusCode!);
+    });
+    req.on('response', (res) => {
+      res.resume();
+      resolve(res.statusCode!);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+test('review: existing sid upgrades enforce allowed, forbidden and missing Origin', async () => {
+  const allowed = 'https://game.example';
+  server = createLobbyServer(undefined, {}, undefined, undefined, {
+    allowedOrigins: new Set([allowed]),
+    allowMissingOriginForSafeGet: true,
+  });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  for (const origin of ['https://evil.example', undefined, allowed]) {
+    const r = await rawGet(port, '/socket.io/?EIO=4&transport=polling');
+    const sid = JSON.parse(r.body.slice(1)).sid;
+    expect(await upgradeStatus(port, sid, origin)).toBe(
+      origin === allowed ? 101 : 400,
+    );
+  }
+});
+test('review: pending handshakes count atomically against capacity', async () => {
+  server = createLobbyServer(undefined, {}, undefined, undefined, {
+    maxConnections: 1,
+  });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  const original = server.io.engine.generateId.bind(server.io.engine);
+  const releases: (() => void)[] = [];
+  server.io.engine.generateId = async (req) => {
+    await new Promise<void>((resolve) => releases.push(resolve));
+    return original(req);
+  };
+  const responses = Array.from({ length: 4 }, () =>
+    rawGet(port, '/socket.io/?EIO=4&transport=polling'),
+  );
+  await vi.waitFor(() => expect(releases.length).toBeGreaterThan(0));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  releases.forEach((release) => release());
+  const results = await Promise.all(responses);
+  expect(results.filter((r) => r.statusCode === 200)).toHaveLength(1);
+});
+test('review: every served HTML document receives CSP regardless of filename case', async () => {
+  const { distDir } = makeClientDist();
+  writeFileSync(join(distDir, 'other.HTML'), '<html>test</html>');
+  server = createLobbyServer(undefined, {}, undefined, undefined, {
+    requestListener: createStaticHandler(distDir),
+  });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  for (const path of [
+    '/other.HTML',
+    ...(process.platform === 'win32' ? ['/INDEX.HTML'] : []),
+  ]) {
+    const r = await rawGet(port, path);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-security-policy']).toContain(
+      "default-src 'self'",
+    );
+  }
+});
+test('review: reliable output to a stalled transport has a bounded disconnect policy', async () => {
+  server = createLobbyServer();
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  await connectClient(port);
+  const socket = [...server.io.sockets.sockets.values()][0]!;
+  socket.conn.transport.writable = false;
+  for (let i = 0; i < 100; i++)
+    socket.emit('lobby:state', {
+      roomCode: 'TEST22',
+      hostId: 'host',
+      players: [],
+    });
+  expect(
+    (Reflect.get(socket.conn, 'writeBuffer') as unknown[]).length,
+  ).toBeLessThanOrEqual(64);
+  expect(socket.connected).toBe(false);
+});
+
+test('review: failed and aborted pending admissions recover capacity', async () => {
+  server = createLobbyServer(undefined, {}, undefined, undefined, {
+    maxConnections: 1,
+  });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  const original = server.io.engine.generateId.bind(server.io.engine);
+  server.io.engine.generateId = async () => {
+    throw new Error('fixture failure');
+  };
+  expect(
+    (await rawGet(port, '/socket.io/?EIO=4&transport=polling')).statusCode,
+  ).toBe(400);
+  let release!: () => void;
+  server.io.engine.generateId = async (req) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return original(req);
+  };
+  const aborted = httpRequest({
+    host: '127.0.0.1',
+    port,
+    path: '/socket.io/?EIO=4&transport=polling',
+  });
+  aborted.on('error', () => {});
+  aborted.end();
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+  aborted.destroy();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  await vi.waitFor(() => expect(server!.io.engine.clientsCount).toBe(0));
+  server.io.engine.generateId = original;
+  expect(
+    (await rawGet(port, '/socket.io/?EIO=4&transport=polling')).statusCode,
+  ).toBe(200);
+});
+test('review: periodic backpressure drops only replaceable snapshots and healthy clients continue', async () => {
+  let clock = 0;
+  let tick!: () => void;
+  server = createLobbyServer(
+    () => clock,
+    { pick: () => 0 },
+    (fn) => {
+      tick = fn;
+      return () => {};
+    },
+    () => () => {},
+  );
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  const clients = await Promise.all(
+    Array.from({ length: 4 }, () => connectClient(port)),
+  );
+  const joined = waitEvent<RoomJoined>(clients[0]!, 'room:joined');
+  await clients[0]!.emitWithAck('room:create', {
+    requestId: 1,
+    displayName: 'Host',
+  });
+  const room = await joined;
+  for (const client of clients.slice(1))
+    await client.emitWithAck('room:join', {
+      requestId: 1,
+      displayName: 'Player',
+      roomCode: room.lobby.roomCode,
+    });
+  const starts = clients.map((c) => waitEvent(c, 'match:state'));
+  await clients[0]!.emitWithAck('match:start', { requestId: 2 });
+  await Promise.all(starts);
+  const slow = server.io.sockets.sockets.get(clients[0]!.id!)!;
+  slow.conn.transport.writable = false;
+  const healthy = waitEvent(clients[1]!, 'match:state');
+  for (let i = 0; i < 40; i++) {
+    clock += 100;
+    tick();
+  }
+  await healthy;
+  expect((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length).toBe(0);
+  slow.emit('match:state', {
+    matchId: 'fixture',
+    phase: 'playing',
+    role: 'thief',
+    view: { kind: 'locked' },
+  });
+  expect((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length).toBe(1);
+  const ack = clients[0]!
+    .timeout(2000)
+    .emitWithAck('room:create', { requestId: 3, displayName: 'Existing' });
+  await vi.waitFor(() =>
+    expect((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length).toBe(2),
+  );
+  slow.emit('match:finished', {
+    matchId: 'fixture',
+    winner: 'heist',
+    reason: 'gift_reached',
+  });
+  const queued = (
+    Reflect.get(slow.conn, 'writeBuffer') as { data: string }[]
+  ).map((packet) => packet.data);
+  expect(queued[0]).toContain('"kind":"locked"');
+  expect(queued[1]).toMatch(/^3/); // Socket.IO ACK remains between reliable transitions.
+  expect(queued[2]).toContain('match:finished');
+  slow.conn.transport.writable = true;
+  (Reflect.get(slow.conn, 'flush') as () => void).call(slow.conn);
+  expect(await ack).toEqual({
+    ok: false,
+    requestId: 3,
+    code: 'ALREADY_IN_ROOM',
+  });
+  slow.conn.transport.writable = false;
+  // The production slow checker is a real interval: advance the injected monotonic clock.
+  const disconnected = waitEvent(clients[0]!, 'disconnect');
+  clock += 10000;
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  clock += 6000;
+  await disconnected;
+  expect(clients[1]!.connected).toBe(true);
+});

@@ -245,8 +245,11 @@ test('real default scheduler sends at 100ms cadence and is cleared on server clo
   vi.advanceTimersByTime(1);
   await barrier();
   expect(states.get(thief)).toHaveLength(count + 1);
+  clock = 200;
+  vi.advanceTimersByTime(100);
+  await barrier(); // Let the healthy transport drain between simulated cadence ticks.
   clock = 300;
-  vi.advanceTimersByTime(200);
+  vi.advanceTimersByTime(100);
   await barrier();
   expect(states.get(thief)).toHaveLength(count + 3);
   await server.close();
@@ -742,6 +745,7 @@ test('fixed-cadence empty scans stay bounded and clear on disconnect and shutdow
   for (let i = 1; i <= 60; i++) {
     clock = i * 100;
     for (const fn of ticks) fn();
+    await barrier(); // Model a draining healthy client, not a synchronous burst.
   }
   await barrier();
   expect(states.get(operator)).toHaveLength(before + 60);

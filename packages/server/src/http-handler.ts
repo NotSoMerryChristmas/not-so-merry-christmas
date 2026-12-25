@@ -246,7 +246,10 @@ export function createStaticHandler(clientDistDir: string): RequestListener {
         return;
       }
       res.statusCode = 200;
-      setSecurityHeaders(res, target.relative === 'index.html');
+      setSecurityHeaders(
+        res,
+        contentType.toLowerCase().startsWith('text/html'),
+      );
       res.setHeader('Content-Type', contentType);
       res.setHeader(
         'Cache-Control',

@@ -8,7 +8,12 @@ import {
   type MatchOptions,
 } from './match.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import { createServer, type RequestListener } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+  type RequestListener,
+} from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import { useAbility, type Ability } from './abilities.js';
@@ -98,14 +103,6 @@ function positiveLimit(name: string, value: number): number {
   return value;
 }
 
-function isSocketIoPath(rawUrl: string): boolean {
-  const queryIndex = rawUrl.indexOf('?');
-  const pathname = (
-    queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex)
-  ).toLowerCase();
-  return pathname === '/socket.io' || pathname.startsWith('/socket.io/');
-}
-
 function checkOriginPolicy(
   req: {
     method?: string;
@@ -182,6 +179,7 @@ export function createLobbyServer(
   let handshakeCount = 0;
 
   const engineClients = new Set<string>();
+  const reservations = new Map<IncomingMessage, () => void>();
   const http = securityOptions.requestListener
     ? createServer(securityOptions.requestListener)
     : createServer();
@@ -228,41 +226,64 @@ export function createLobbyServer(
           callback('Rate limited', false);
           return;
         }
-        if (io.engine.clientsCount >= limits.maxConnections) {
+        if (engineClients.size + reservations.size >= limits.maxConnections) {
           callback('Server busy', false);
           return;
         }
       }
+      const release = () => {
+        reservations.delete(req);
+        req.removeListener('aborted', release);
+        req.socket.removeListener('close', release);
+        (req as IncomingMessage & { res?: ServerResponse }).res?.removeListener(
+          'finish',
+          release,
+        );
+      };
+      reservations.set(req, release);
+      req.once('aborted', release);
+      req.socket.once('close', release);
+      (req as IncomingMessage & { res?: ServerResponse }).res?.once(
+        'finish',
+        release,
+      );
       callback(null, true);
     },
   });
-  io.engine.on('connection', (conn) => {
-    engineClients.add(conn.id);
-    conn.once('close', () => engineClients.delete(conn.id));
-  });
-  // Engine.IO only invokes allowRequest on initial handshakes; guard subsequent /socket.io HTTP requests (e.g. POST polling with sid) too.
-  if (allowedOrigins !== undefined) {
-    const listeners = [...http.listeners('request')] as RequestListener[];
-    http.removeAllListeners('request');
-    http.on('request', (req, res) => {
-      if (isSocketIoPath(req.url ?? '')) {
-        const denial = checkOriginPolicy(
-          req,
-          allowedOrigins,
-          allowMissingOriginForSafeGet,
-        );
-        if (denial) {
-          res.statusCode = 403;
-          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.setHeader('X-Content-Type-Options', 'nosniff');
-          res.setHeader('Cache-Control', 'no-store');
-          res.end('Forbidden');
+  // Supported Engine.IO middleware runs for initial requests, polling and sid upgrades.
+  io.engine.use(
+    (
+      req: IncomingMessage,
+      _res: ServerResponse,
+      next: (error?: Error) => void,
+    ) => {
+      const denial =
+        allowedOrigins === undefined
+          ? undefined
+          : checkOriginPolicy(
+              req,
+              allowedOrigins,
+              allowMissingOriginForSafeGet,
+            );
+      if (denial) {
+        if (req.headers.upgrade?.toLowerCase() === 'websocket') {
+          next(new Error(denial));
           return;
         }
+        _res.writeHead(403);
+        _res.end('Forbidden');
+        return;
       }
-      for (const listener of listeners) listener(req, res);
-    });
-  }
+      next();
+    },
+  );
+  io.engine.on('connection_error', ({ req }) => reservations.get(req)?.());
+  io.engine.on('connection', (conn) => {
+    engineClients.add(conn.id);
+    reservations.get(conn.request)?.();
+    conn.once('close', () => engineClients.delete(conn.id));
+    if (conn.request.socket.destroyed) conn.close(true);
+  });
   type Member = { socketId: string; playerId: string; displayName: string };
   const rooms = new Map<string, Member[]>();
   const memberships = new Map<string, string>();
@@ -326,7 +347,7 @@ export function createLobbyServer(
     deadlineStops.get(code)?.();
     deadlineStops.delete(code);
   }
-  function sendSnapshots(code: string) {
+  function sendSnapshots(code: string, reliable = false) {
     const match = matches.get(code);
     if (!match || match.result) return;
     const time = now();
@@ -335,11 +356,15 @@ export function createLobbyServer(
       if (result) sendResult(code, result);
       return;
     }
-    for (const member of rooms.get(code)!)
-      io.to(member.socketId).emit(
-        'match:state',
-        projectState(match, member.playerId, time),
-      );
+    for (const member of rooms.get(code)!) {
+      if (matches.get(code) !== match || match.result) break;
+      const socket = io.sockets.sockets.get(member.socketId);
+      if (!socket) continue;
+      const state = projectState(match, member.playerId, time);
+      if (!reliable && !socket.conn.transport.writable) continue;
+      if (reliable) socket.emit('match:state', state);
+      else socket.volatile.emit('match:state', state);
+    }
   }
   function terminal(
     code: string,
@@ -426,6 +451,35 @@ export function createLobbyServer(
     };
   }
   io.on('connection', (socket) => {
+    let queuedBytes = 0;
+    let queuedPackets = 0;
+    let blockedSince: number | undefined;
+    const resetBuffer = () => {
+      queuedBytes = 0;
+      queuedPackets = 0;
+      blockedSince = undefined;
+    };
+    socket.conn.on('drain', resetBuffer);
+    socket.conn.on('packetCreate', (packet) => {
+      queuedPackets++;
+      queuedBytes +=
+        typeof packet.data === 'string'
+          ? Buffer.byteLength(packet.data)
+          : (packet.data?.byteLength ?? 0);
+      if (queuedPackets >= 64 || queuedBytes > 262144) socket.conn.close(true);
+    });
+    const slowCheck = setInterval(() => {
+      if (socket.conn.transport.writable) resetBuffer();
+      else {
+        blockedSince ??= now();
+        if (now() - blockedSince >= 5000) socket.conn.close(true);
+      }
+    }, 1000);
+    slowCheck.unref();
+    socket.once('disconnect', () => {
+      clearInterval(slowCheck);
+      socket.conn.removeListener('drain', resetBuffer);
+    });
     if (io.engine.clientsCount > limits.maxConnections) {
       socket.disconnect(true);
       return;
@@ -567,7 +621,7 @@ export function createLobbyServer(
           else ack({ ok: true, requestId: id });
           if (outcome.result) sendResult(code, outcome.result);
           else if ('lockdown' in outcome && outcome.lockdown)
-            sendSnapshots(code);
+            sendSnapshots(code, true);
           return;
         }
         if (event === 'match:start') {
@@ -611,9 +665,11 @@ export function createLobbyServer(
           matches.set(code, prepared);
           lobbyLastActivity.delete(code);
           ack({ ok: true, requestId: id });
-          members.forEach((member, index) =>
-            io.to(member.socketId).emit('match:state', snapshots[index]!),
-          );
+          for (const [index, member] of members.entries()) {
+            if (matches.get(code) !== prepared) break;
+            io.to(member.socketId).emit('match:state', snapshots[index]!);
+          }
+          if (matches.get(code) !== prepared) return;
           snapshotStops.set(
             code,
             schedule(() => {
@@ -715,6 +771,7 @@ export function createLobbyServer(
         finishedAt.clear();
         socketLastActivity.clear();
         engineClients.clear();
+        for (const release of reservations.values()) release();
         io.close((error) => (error ? reject(error) : resolve()));
       }),
   };
