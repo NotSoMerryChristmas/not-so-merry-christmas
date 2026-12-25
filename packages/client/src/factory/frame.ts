@@ -1,32 +1,17 @@
-import type { MapDto, RenderView } from '@nsmc/shared';
+import type { RenderView } from '@nsmc/shared';
 import {
-  crew,
-  door,
-  floor,
-  lamp,
-  lights,
-  parcel,
-  pipe,
+  backingScale,
   size,
-  trap,
-  trapBadge,
-  wall,
-  wreath,
+  tile as drawTile,
+  thief,
+  type Facing,
 } from './art.js';
+import type { Textures } from './textures.js';
 
 export function dimensions(view: RenderView) {
   const { width, height } =
     view.kind === 'thief' ? { width: 3, height: 3 } : view.map;
   return { width: width * size, height: height * size };
-}
-
-export function verticalDoor({ tiles }: MapDto, x: number, y: number) {
-  const corridor = (x: number, y: number) =>
-    ['door', 'floor'].includes(tiles[y]?.[x]);
-  return (
-    Number(corridor(x, y - 1)) + Number(corridor(x, y + 1)) >
-    Number(corridor(x - 1, y)) + Number(corridor(x + 1, y))
-  );
 }
 
 // Never infer a direction from local cells. A cooldown jump can only
@@ -47,50 +32,34 @@ export function paint(
   view: RenderView,
   time: number,
   step: number,
+  textures: Textures,
+  facing: Facing = 'right',
 ) {
-  const pulse = Math.floor(time / 500) % 2 === 0;
+  void time; // Static pack artwork; no hidden-state-driven effects.
   function at(x: number, y: number) {
-    c.setTransform(1, 0, 0, 1, x * size, y * size);
+    c.setTransform(
+      backingScale,
+      0,
+      0,
+      backingScale,
+      x * size * backingScale,
+      y * size * backingScale,
+    );
   }
   if (view.kind === 'thief') {
     for (const { dx, dy, terrain } of view.cells) {
       at(dx + 1, dy + 1);
-      if (terrain === 'blocked') {
-        wall(c);
-        // Only local, fully visible straight runs can carry decoration.
-        if (
-          dy === -1 &&
-          dx === 0 &&
-          view.cells.filter(
-            (cell) => cell.dy === -1 && cell.terrain === 'blocked',
-          ).length === 3
-        ) {
-          wreath(c);
-        }
-      } else floor(c);
+      drawTile(c, textures, terrain === 'blocked' ? 'wall' : 'floor');
     }
     at(1, 1);
-    crew(c, 'thief', step);
+    thief(c, textures, step, facing);
     return;
   }
   const { tiles, doors } = view.map;
   tiles.forEach((row, y) =>
     row.forEach((tile, x) => {
       at(x, y);
-      if (tile === 'wall') {
-        wall(c);
-        // Only decorate the inside of a straight horizontal wall run.
-        if (
-          row[x - 1] === 'wall' &&
-          row[x + 1] === 'wall' &&
-          tiles[y + 1]?.[x] === 'floor' &&
-          tiles[y - 1]?.[x] !== 'wall'
-        ) {
-          const detail = [lamp, pipe, wreath][(x + y) % 3];
-          detail(c);
-        }
-        if (y === 0 && x > 0 && x < row.length - 1) lights(c, pulse);
-      } else floor(c);
+      drawTile(c, textures, tile === 'wall' ? 'wall' : 'floor');
     }),
   );
   for (const { id, x, y } of doors) {
@@ -98,22 +67,43 @@ export function paint(
     const locked =
       view.kind === 'saboteur' &&
       view.doors.some((d) => d.id === id && d.lockedRemainingMs > 0);
-    door(
+    drawTile(
       c,
-      verticalDoor(view.map, x, y),
-      view.kind === 'navigator' ? 'static' : locked ? 'locked' : 'open',
+      textures,
+      view.kind === 'navigator' ? 'neutral' : locked ? 'locked' : 'open',
     );
   }
   at(view.gift.x, view.gift.y);
-  parcel(c, pulse);
+  drawTile(c, textures, 'gift');
   if (view.kind === 'saboteur') {
     at(view.thiefPosition.x, view.thiefPosition.y);
-    crew(c, 'thief', step);
+    thief(c, textures, step, facing);
     for (const { x, y, disabledRemainingMs } of view.traps) {
       at(x, y);
       const occupied = x === view.thiefPosition.x && y === view.thiefPosition.y;
-      const drawTrap = occupied ? trapBadge : trap;
-      drawTrap(c, disabledRemainingMs > 0, pulse);
+      drawTile(
+        c,
+        textures,
+        occupied
+          ? disabledRemainingMs > 0
+            ? 'occupiedDisabled'
+            : 'occupiedActive'
+          : disabledRemainingMs > 0
+            ? 'disabled'
+            : 'active',
+      );
     }
   }
+}
+
+export function projectedFacing(
+  previous: RenderView | null,
+  next: RenderView,
+  current: Facing,
+): Facing {
+  if (previous?.kind === 'saboteur' && next.kind === 'saboteur') {
+    const dx = next.thiefPosition.x - previous.thiefPosition.x;
+    return dx < 0 ? 'left' : dx > 0 ? 'right' : current;
+  }
+  return current;
 }

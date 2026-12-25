@@ -1,31 +1,12 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MazePreview } from './MazePreview.js';
-import { crew, size } from '../factory/art.js';
 import {
   previewSnapshot,
   transitions,
   type Transition,
   type Example,
 } from './maze.js';
-
-const portraits = (['thief', 'navigator', 'operator', 'saboteur'] as const).map(
-  (role) => {
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = size;
-    crew(tile.getContext('2d')!, role, 0);
-    return (
-      <img
-        key={role}
-        width="48"
-        height="48"
-        src={tile.toDataURL()}
-        alt={role}
-        title={role}
-      />
-    );
-  },
-);
 
 function PreviewPage() {
   const [mounted, setMounted] = useState(true);
@@ -44,7 +25,6 @@ function PreviewPage() {
           <h1>Midnight Factory</h1>
           <p>COAL CREW · DEVELOPMENT PREVIEW</p>
         </div>
-        <div>{portraits}</div>
       </header>
       <nav>
         {(['saboteur', 'navigator', 'thief', 'clear'] as const).map(

@@ -1,5 +1,9 @@
+import { sources, type Textures } from '../factory/textures.js';
+const textures = Object.fromEntries(
+  Object.keys(sources).map((name) => [name, { name }]),
+) as unknown as Textures;
 import { expect, test } from 'vitest';
-import { dimensions, paint, stepped, verticalDoor } from '../factory/frame.js';
+import { dimensions, paint, stepped } from '../factory/frame.js';
 import { size } from '../factory/art.js';
 import { extendPath, pickTile } from '../factory/planning.js';
 import type { RenderView } from '@nsmc/shared';
@@ -54,6 +58,9 @@ function pixels(view: RenderView, time = 0, step = 0) {
   const commands: unknown[] = [];
   const context = {
     fillStyle: '',
+    drawImage(image: { name: string }, ...args: number[]) {
+      commands.push([image.name, ...args]);
+    },
     fillRect(...args: number[]) {
       commands.push([this.fillStyle, ...args]);
     },
@@ -65,14 +72,20 @@ function pixels(view: RenderView, time = 0, step = 0) {
     rotate() {},
     translate() {},
   };
-  paint(context as unknown as CanvasRenderingContext2D, view, time, step);
+  paint(
+    context as unknown as CanvasRenderingContext2D,
+    view,
+    time,
+    step,
+    textures,
+  );
   return commands;
 }
 
 test('an occupied trap stays legible above the Saboteur character only', () => {
   const occupied = fixture('saboteur', true);
   if (occupied?.kind !== 'saboteur') throw Error();
-  const badge = ['#09131d', 20, 20, 12, 12];
+  const badge = ['occupiedDisabled', 0, 0, 32, 32];
   expect(pixels(occupied)).toContainEqual(badge);
   expect(pixels({ ...occupied, traps: [] })).not.toContainEqual(badge);
   for (const view of [nav, thief])
@@ -83,7 +96,7 @@ test('movement frames stay local and stationary Thief pixels do not pulse', () =
   expect(pixels(thief, 0, 1)).not.toEqual(pixels(thief, 0, 2));
   expect(pixels(thief, 0)).toEqual(pixels(thief, 500));
   expect(pixels(nav, 0, 1)).toEqual(pixels(nav, 0, 2));
-  expect(pixels(sab, 0)).not.toEqual(pixels(sab, 500));
+  expect(pixels(sab, 0)).toEqual(pixels(sab, 500));
 });
 
 test('removed traps disappear only on the new Saboteur snapshot', () => {
@@ -96,12 +109,10 @@ test('removed traps disappear only on the new Saboteur snapshot', () => {
   );
 });
 
-test('same geometry, with gates perpendicular to each corridor', () => {
+test('same authorized geometry and logical dimensions for full-map roles', () => {
   if (nav.kind !== 'navigator' || sab.kind !== 'saboteur') throw Error();
   expect(nav.map).toEqual(sab.map);
   expect(dimensions(nav)).toEqual({ width: 9 * size, height: 7 * size });
-  expect(verticalDoor(nav.map, 5, 3)).toBe(false);
-  expect(verticalDoor(nav.map, 1, 4)).toBe(true);
   expect(pixels(nav)).not.toEqual(pixels(sab));
 });
 
