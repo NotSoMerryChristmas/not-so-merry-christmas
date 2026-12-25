@@ -394,9 +394,13 @@ export function createLobbyServer(
     };
   }
   function broadcast(code: string) {
-    const state = lobby(code);
-    for (const member of rooms.get(code)!)
-      io.to(member.socketId).emit('lobby:state', state);
+    // A reliable emit can synchronously disconnect a member and re-enter depart().
+    // Re-read state after each emit so an outer broadcast cannot restore stale players.
+    for (const member of [...(rooms.get(code) ?? [])]) {
+      if (!rooms.has(code) || matches.has(code)) return;
+      if (memberships.get(member.socketId) !== code) continue;
+      io.to(member.socketId).emit('lobby:state', lobby(code));
+    }
   }
   function remove(socketId: string): string | undefined {
     const code = memberships.get(socketId);
@@ -745,6 +749,7 @@ export function createLobbyServer(
         memberships.set(socket.id, code);
         lobbyLastActivity.set(code, time);
         ack({ ok: true, requestId: id });
+        if (!socket.connected || memberships.get(socket.id) !== code) return;
         socket.emit('room:joined', {
           playerId: member.playerId,
           lobby: lobby(code),

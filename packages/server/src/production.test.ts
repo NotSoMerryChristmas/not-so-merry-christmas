@@ -832,3 +832,278 @@ test('review: periodic backpressure drops only replaceable snapshots and healthy
   await disconnected;
   expect(clients[1]!.connected).toBe(true);
 });
+
+test.each([62, 63, 64])(
+  'review: real polling create survives synchronous disconnect at buffer %i',
+  async (fill) => {
+    let clock = 0;
+    server = createLobbyServer(() => clock, {}, undefined, undefined, {
+      maxRooms: 1,
+      maxConnections: 2,
+    });
+    server.http.listen(0, '127.0.0.1');
+    await nodeOnce(server.http, 'listening');
+    const port = (server.http.address() as AddressInfo).port;
+    const opened = await rawGet(port, '/socket.io/?EIO=4&transport=polling');
+    const sid = JSON.parse(opened.body.slice(1)).sid;
+    const path = '/socket.io/?EIO=4&transport=polling&sid=' + sid;
+    await rawGet(port, path, { method: 'POST', body: '40' });
+    const socket = [...server.io.sockets.sockets.values()][0]!;
+    let id = 0;
+    while (
+      (Reflect.get(socket.conn, 'writeBuffer') as unknown[]).length < fill
+    ) {
+      clock += 1000;
+      id++;
+      await rawGet(port, path, {
+        method: 'POST',
+        body: '42' + id + JSON.stringify(['room:leave', { requestId: id }]),
+      });
+    }
+    clock += 1000;
+    id++;
+    await rawGet(port, path, {
+      method: 'POST',
+      body:
+        '42' +
+        id +
+        JSON.stringify(['room:create', { requestId: id, displayName: 'Slow' }]),
+    });
+    expect(socket.connected).toBe(false);
+    const healthy = await connectClient(port);
+    expect(
+      await healthy.emitWithAck('room:create', {
+        requestId: 1,
+        displayName: 'Healthy',
+      }),
+    ).toEqual({ ok: true, requestId: 1 });
+  },
+);
+
+test.each([62, 63, 64])(
+  'review: polling join disconnect at %i leaves no stale lobby member',
+  async (fill) => {
+    let clock = 0;
+    server = createLobbyServer(() => clock, {}, undefined, undefined, {
+      maxRooms: 1,
+      maxConnections: 2,
+    });
+    server.http.listen(0, '127.0.0.1');
+    await nodeOnce(server.http, 'listening');
+    const port = (server.http.address() as AddressInfo).port;
+    const host = await connectClient(port);
+    const joined = waitEvent<RoomJoined>(host, 'room:joined');
+    await host.emitWithAck('room:create', {
+      requestId: 1,
+      displayName: 'Host',
+    });
+    const room = await joined;
+    const lobbies: { players: unknown[] }[] = [];
+    host.on('lobby:state', (s) => lobbies.push(s));
+    const opened = await rawGet(port, '/socket.io/?EIO=4&transport=polling');
+    const sid = JSON.parse(opened.body.slice(1)).sid;
+    const path = '/socket.io/?EIO=4&transport=polling&sid=' + sid;
+    await rawGet(port, path, { method: 'POST', body: '40' });
+    const slow = [...server.io.sockets.sockets.values()].find(
+      (s) => s.id !== host.id,
+    )!;
+    let id = 0;
+    while ((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length < fill) {
+      clock += 1000;
+      id++;
+      await rawGet(port, path, {
+        method: 'POST',
+        body: '42' + id + JSON.stringify(['room:leave', { requestId: id }]),
+      });
+    }
+    clock += 1000;
+    id++;
+    await rawGet(port, path, {
+      method: 'POST',
+      body:
+        '42' +
+        id +
+        JSON.stringify([
+          'room:join',
+          { requestId: id, displayName: 'Slow', roomCode: room.lobby.roomCode },
+        ]),
+    });
+    expect(slow.connected).toBe(false);
+    await host.emitWithAck('room:create', {
+      requestId: 2,
+      displayName: 'Barrier',
+    });
+    expect(lobbies.at(-1)!.players).toHaveLength(1);
+    await vi.waitFor(() => expect(server!.io.engine.clientsCount).toBe(1));
+    const replacement = await connectClient(port);
+    const replacementJoined = waitEvent<RoomJoined>(replacement, 'room:joined');
+    expect(
+      await replacement.emitWithAck('room:join', {
+        requestId: 1,
+        displayName: 'Replacement',
+        roomCode: room.lobby.roomCode,
+      }),
+    ).toEqual({ ok: true, requestId: 1 });
+    expect((await replacementJoined).lobby.players).toHaveLength(2);
+    await host.emitWithAck('room:leave', { requestId: 3 });
+    await replacement.emitWithAck('room:leave', { requestId: 2 });
+    expect(
+      await host.emitWithAck('room:create', {
+        requestId: 4,
+        displayName: 'Recovered',
+      }),
+    ).toEqual({ ok: true, requestId: 4 });
+  },
+);
+
+test('review: nested polling host disconnect cannot overwrite survivors with stale broadcast state', async () => {
+  let clock = 0;
+  server = createLobbyServer(() => clock, {}, undefined, undefined, {
+    maxRooms: 1,
+  });
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  const opened = await rawGet(port, '/socket.io/?EIO=4&transport=polling');
+  const path =
+    '/socket.io/?EIO=4&transport=polling&sid=' +
+    JSON.parse(opened.body.slice(1)).sid;
+  await rawGet(port, path, { method: 'POST', body: '40' });
+  const slow = [...server.io.sockets.sockets.values()][0]!;
+  let code = '';
+  slow.onAnyOutgoing((name, payload) => {
+    if (name === 'room:joined') code = payload.lobby.roomCode;
+  });
+  let id = 1;
+  await rawGet(port, path, {
+    method: 'POST',
+    body:
+      '421' +
+      JSON.stringify([
+        'room:create',
+        { requestId: id, displayName: 'Slow host' },
+      ]),
+  });
+  while ((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length < 64) {
+    clock += 1000;
+    id++;
+    await rawGet(port, path, {
+      method: 'POST',
+      body:
+        '42' +
+        id +
+        JSON.stringify([
+          'room:create',
+          { requestId: id, displayName: 'Existing' },
+        ]),
+    });
+  }
+  const healthy = await connectClient(port);
+  const lobbies: { players: unknown[] }[] = [];
+  healthy.on('lobby:state', (s) => lobbies.push(s));
+  expect(
+    await healthy.emitWithAck('room:join', {
+      requestId: 1,
+      displayName: 'Survivor',
+      roomCode: code,
+    }),
+  ).toEqual({ ok: true, requestId: 1 });
+  await healthy.emitWithAck('room:create', {
+    requestId: 2,
+    displayName: 'Barrier',
+  });
+  expect(slow.connected).toBe(false);
+  expect(lobbies.at(-1)!.players).toHaveLength(1);
+  await healthy.emitWithAck('room:leave', { requestId: 3 });
+  expect(
+    await healthy.emitWithAck('room:create', {
+      requestId: 4,
+      displayName: 'New room',
+    }),
+  ).toEqual({ ok: true, requestId: 4 });
+});
+
+test('review: start ACK disconnect cancels initialization without stale snapshots or timers', async () => {
+  let scheduled = 0,
+    clock = 0;
+  server = createLobbyServer(
+    () => clock,
+    { pick: () => 0 },
+    () => {
+      scheduled++;
+      return () => {
+        scheduled--;
+      };
+    },
+    () => {
+      scheduled++;
+      return () => {
+        scheduled--;
+      };
+    },
+    { maxRooms: 1 },
+  );
+  server.http.listen(0, '127.0.0.1');
+  await nodeOnce(server.http, 'listening');
+  const port = (server.http.address() as AddressInfo).port;
+  const opened = await rawGet(port, '/socket.io/?EIO=4&transport=polling');
+  const path =
+    '/socket.io/?EIO=4&transport=polling&sid=' +
+    JSON.parse(opened.body.slice(1)).sid;
+  await rawGet(port, path, { method: 'POST', body: '40' });
+  const slow = [...server.io.sockets.sockets.values()][0]!;
+  let code = '';
+  slow.onAnyOutgoing((name, payload) => {
+    if (name === 'room:joined') code = payload.lobby.roomCode;
+  });
+  let id = 1;
+  await rawGet(port, path, {
+    method: 'POST',
+    body:
+      '421' +
+      JSON.stringify(['room:create', { requestId: id, displayName: 'Host' }]),
+  });
+  const peers: Socket[] = [];
+  for (let i = 0; i < 3; i++) {
+    const c = await connectClient(port);
+    await c.emitWithAck('room:join', {
+      requestId: 1,
+      displayName: 'Peer',
+      roomCode: code,
+    });
+    peers.push(c);
+  }
+  while ((Reflect.get(slow.conn, 'writeBuffer') as unknown[]).length < 64) {
+    clock += 1000;
+    id++;
+    await rawGet(port, path, {
+      method: 'POST',
+      body:
+        '42' +
+        id +
+        JSON.stringify([
+          'room:create',
+          { requestId: id, displayName: 'Existing' },
+        ]),
+    });
+  }
+  const order: string[] = [];
+  for (const c of peers) c.on('match:state', () => order.push('state'));
+  const closed = peers.map((c) => waitEvent(c, 'room:closed'));
+  clock += 1000;
+  id++;
+  await rawGet(port, path, {
+    method: 'POST',
+    body: '42' + id + JSON.stringify(['match:start', { requestId: id }]),
+  });
+  await Promise.all(closed);
+  expect(slow.connected).toBe(false);
+  expect(scheduled).toBe(0);
+  expect(order).toEqual([]);
+  expect(
+    await peers[0]!.emitWithAck('room:create', {
+      requestId: 2,
+      displayName: 'Recovery',
+    }),
+  ).toEqual({ ok: true, requestId: 2 });
+});
