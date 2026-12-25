@@ -32,7 +32,13 @@ function operator(
     phase: 'playing',
     remainingMs: 500_000,
     role: 'operator',
-    view: { kind: 'operator', scanToken, trapDirections, abilityCooldownMs },
+    view: {
+      kind: 'operator',
+      scanToken,
+      trapDirections,
+      lockedDoorDirections: [],
+      abilityCooldownMs,
+    },
   };
 }
 
@@ -55,7 +61,7 @@ const saboteurView: SaboteurView = {
   gift: { x: 2, y: 0 },
   thiefPosition: { x: 0, y: 0 },
   traps: [{ id: TRAP_ID, x: 2, y: 0, disabledRemainingMs: 0 }],
-  doors: [{ id: 'd1', lockedRemainingMs: 0 }],
+  doors: [{ id: 'd1', locked: false, relockProtectedRemainingMs: 0 }],
   trapPlacementCooldownMs: 4000,
   doorLockCooldownMs: 0,
 };

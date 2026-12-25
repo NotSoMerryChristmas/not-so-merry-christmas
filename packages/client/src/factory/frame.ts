@@ -25,7 +25,7 @@ export function visualKey(view: RenderView) {
     view.gift,
     view.thiefPosition,
     view.traps.map((t) => [t.x, t.y, t.disabledRemainingMs > 0]),
-    view.doors.map((d) => [d.id, d.lockedRemainingMs > 0]),
+    view.doors.map((d) => [d.id, d.locked]),
   ]);
 }
 
@@ -81,7 +81,7 @@ export function paint(
     at(x, y);
     const locked =
       view.kind === 'saboteur' &&
-      view.doors.some((d) => d.id === id && d.lockedRemainingMs > 0);
+      view.doors.some((d) => d.id === id && d.locked);
     drawTile(
       c,
       textures,

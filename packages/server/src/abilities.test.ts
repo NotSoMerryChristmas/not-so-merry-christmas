@@ -101,16 +101,27 @@ test.each([
   });
   expect(m).toEqual(before);
 });
-test('locks open door, expires at equality, preserves Navigator and respects cooldown/occupied/unknown targets', () => {
+test('locks persist until Operator unlock, preserves Navigator and respects cooldown/occupied/unknown targets', () => {
   const m = fixture();
   const nav = projectState(m, 'n', 0);
   expect(useAbility(m, 's', { kind: 'lock-door', doorId: 'door' }, 0)).toEqual(
     {},
   );
-  expect(m.doorLockedUntil.get('door')).toBe(5000);
+  expect(m.lockedDoors.has('door')).toBe(true);
   expect(m.doorLockReadyAt).toBe(15000);
   expect(projectState(m, 'n', 0)).toEqual(nav);
   expect(moveThief(m, 't', 'east', 4999)).toEqual({ error: 'ACTION_REJECTED' });
+  expect(moveThief(m, 't', 'east', 5000)).toEqual({ error: 'ACTION_REJECTED' });
+  const scan = projectState(m, 'o', 5000);
+  if (scan.view.kind !== 'operator') throw Error();
+  expect(
+    useAbility(
+      m,
+      'o',
+      { kind: 'unlock-door', direction: 'E', scanToken: scan.view.scanToken },
+      5000,
+    ),
+  ).toEqual({});
   expect(moveThief(m, 't', 'east', 5000)).toEqual({});
   const before = structuredClone(m);
   expect(

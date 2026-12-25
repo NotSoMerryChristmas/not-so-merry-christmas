@@ -123,8 +123,8 @@ export function createAudioSession(sink: AudioSink) {
           b.doors.some(
             (d) =>
               d.id === pending.get('lock') &&
-              d.lockedRemainingMs > 0 &&
-              a.doors.some((o) => o.id === d.id && o.lockedRemainingMs === 0),
+              d.locked &&
+              a.doors.some((o) => o.id === d.id && !o.locked),
           )
         )
           sink.play('bolt');

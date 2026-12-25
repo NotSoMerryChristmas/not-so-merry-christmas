@@ -164,8 +164,8 @@ area-disable compatibility fallback.
 Show full authorized map, live Thief position, traps and door states. Target
 controls are place trap, remove trap and lock door, with capacity/cooldown
 indicators. Approved initial playtesting values are 6 initial / 10 maximum traps,
-subject to balancing; placement cooldown is 10 seconds, door lock duration is
-5 seconds and door lock cooldown is 15 seconds. Server/shared implements 6/10,
+subject to balancing; placement cooldown is 10 seconds, door locks persist until Operator unlock, with 5-second relock protection and
+15-second Saboteur lock cooldown. Server/shared implements 6/10,
 removal of active, disabled and initial traps by ID without a separate cooldown
 or placement cooldown refund, and maxTraps for capacity display. Consumer controls
 remain pending; the reference is not a protocol specification.
@@ -250,3 +250,11 @@ Additional screen references, exact fonts, final character/environment sprites, 
 parameters and concept licensing metadata remain pending. Resolve these in the
 relevant visual task with Emir coordinating cross-component decisions; do not
 invent approved assets or silently change established gameplay decisions.
+
+## Permanent door migration (#59)
+
+Operator trap and locked-door direction indicators must be visually distinct.
+Door unlock uses the existing local scan range/token and shared Operator cooldown;
+see [Contracts](CONTRACTS.md#permanent-door-lock-and-directional-unlock-59).
+New radar/unlock UI is a subsequent coordinated integration task. Navigator gates
+remain neutral; Thief receives only local blocked/walkable terrain and cannot unlock.

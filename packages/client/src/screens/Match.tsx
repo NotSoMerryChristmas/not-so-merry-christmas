@@ -435,21 +435,21 @@ function SaboteurPanel({
       <p>{readiness(view.doorLockCooldownMs, 'You can lock a door.')}</p>
       <ul aria-label="Doors">
         {view.map.doors.map((door) => {
-          const lockedMs = locks.get(door.id)?.lockedRemainingMs ?? 0;
+          const locked = locks.get(door.id)?.locked ?? false;
+          const protectedMs =
+            locks.get(door.id)?.relockProtectedRemainingMs ?? 0;
           return (
             <li key={door.id}>
               <span className="name">
-                Door at ({door.x}, {door.y})
-                {lockedMs > 0
-                  ? ` – locked, ${Math.ceil(lockedMs / 1000)} s`
-                  : ''}
+                Door at ({door.x}, {door.y}){locked ? ' - locked' : ''}
               </span>
               <button
                 type="button"
                 className="secondary small"
-                aria-disabled={!lockReady || lockedMs > 0}
+                aria-disabled={!lockReady || locked || protectedMs > 0}
                 onClick={() => {
-                  if (lockReady && lockedMs <= 0) onLockDoor(door.id);
+                  if (lockReady && !locked && protectedMs === 0)
+                    onLockDoor(door.id);
                 }}
               >
                 Lock

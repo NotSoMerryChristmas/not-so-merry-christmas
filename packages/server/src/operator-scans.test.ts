@@ -138,6 +138,7 @@ test('selects deterministic nearest target per direction without exposing tie br
   expect(Object.keys(view).sort()).toEqual([
     'abilityCooldownMs',
     'kind',
+    'lockedDoorDirections',
     'scanToken',
     'trapDirections',
   ]);
@@ -246,7 +247,7 @@ test('paired hidden states preserve complete Operator payloads under coupled non
     { id: 'other-secret-id', x: 6, y: 5 },
     { id: 'far-secret', x: 15, y: 15 },
   ];
-  changed.doorLockedUntil.set('secret', 9999);
+  changed.lockedDoors.set('secret', 'fixture-lock');
   changed.trapPlacementReadyAt = 123;
   const nonce = vi
     .mocked(crypto.randomUUID)

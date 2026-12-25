@@ -123,7 +123,13 @@ test('initial projections have exact allowlists and no canonical references', ()
   const viewKeys = {
     thief: ['kind', 'cells', 'moveCooldownMs'],
     navigator: ['kind', 'map', 'gift'],
-    operator: ['kind', 'trapDirections', 'abilityCooldownMs', 'scanToken'],
+    operator: [
+      'kind',
+      'trapDirections',
+      'lockedDoorDirections',
+      'abilityCooldownMs',
+      'scanToken',
+    ],
     saboteur: [
       'kind',
       'map',

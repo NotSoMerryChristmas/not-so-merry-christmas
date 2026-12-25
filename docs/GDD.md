@@ -1,6 +1,6 @@
 # Not So Merry Christmas — Game Design Document
 
-Version: 0.2 — four-player hackathon target
+Version: 0.3 — four-player hackathon target
 
 Project status: implementation in progress; this document describes the approved
 target, not a claim that every target mechanic is implemented. See current
@@ -65,13 +65,19 @@ post-hackathon possibilities only; none is an active requirement or release gate
   original-selection scan tokens valid for 5 seconds, no retargeting and successful
   no-effect cooldown consumption for stale targets (subject to playtesting).
   Selection/expiry UI remains consumer integration work.
+- Also detects nearby locked doors in a separate directional radar category.
+  Selects the original scanned lock to open it; trap disable and unlock share
+  one 10-second cooldown and the existing 5-second opaque selection lifetime.
+  An effectively opened door cannot be relocked for 5 seconds. Valid stale
+  selections consume cooldown with no effect or retargeting. Unlock controls
+  remain a subsequent client integration task.
 - Does not have access to the complete maze.
 
 ### Saboteur
 
 - Opposes the heist team.
 - Sees the complete maze, traps, and the Thief's real-time location.
-- Can manipulate traps and temporarily lock doors.
+- Can manipulate traps and lock doors until Operator unlock.
 - Has abilities limited by cooldowns.
 - Cannot place traps directly on the tile occupied by the Thief.
 - Cannot permanently block every available route.
@@ -79,7 +85,7 @@ post-hackathon possibilities only; none is an active requirement or release gate
   capacity/cooldown indicators. Approved removal accepts active, disabled and
   initial traps with no removal cooldown and no placement cooldown refund;
   server/shared implementation is present; UI integration remains pending. Placement cooldown is 10 seconds and door
-  lock duration/cooldown are 5/15 seconds.
+  relock protection/lock cooldown are 5/15 seconds.
 
 ## 5. Penalty system (confirmed)
 
@@ -109,7 +115,7 @@ The 10-second lockdown is an established rule, not a provisional balancing value
 Current implementation defaults are centralized in
 [`packages/shared/src/balance.ts`](../packages/shared/src/balance.ts); the server
 selects effective configuration. The four-player contract baseline uses door lock
-duration 5 seconds and cooldown 15 seconds. These and other configurable values
+relock protection 5 seconds and lock cooldown 15 seconds. These and other configurable values
 remain subject to playtesting, not changes to confirmed mechanics.
 
 ### Four-player provisional implementation defaults
@@ -127,7 +133,7 @@ These defaults resolve the corresponding four-player questions:
 - Operator detects neighboring active traps directionally and disables only the
   original selected target. CONTRACTS.md defines scan expiry and safe stale-target
   behavior; old requestId-only payloads are invalid. No affected count is revealed.
-- Saboteur places traps and temporarily locks doors under server validation.
+- Saboteur places traps and locks doors until Operator unlock under server validation.
   Initial placement reserves a trap-free route; later placements/locks must
   preserve a trap-free route from the Thief to the gift.
 - A triggered trap is consumed. Lockdown does not stack or refresh; recovery

@@ -50,19 +50,21 @@ The exceptions are initial state and immediate trap-lockdown transitions. Snapsh
 timers stop on result, cancellation, last departure and server shutdown. Timer
 callbacks are tied to their originating match. No canonical object is serialized.
 
-`operator:disable` affects installed neighboring traps in the configured Chebyshev
-range, excluding the occupied center. Default disable/cooldown are 5/10 seconds;
-refresh never shortens an existing disable. An empty valid use still consumes
-cooldown. Lockdown blocks Operator actions, while Saboteur remains active.
+`operator:disable` selects exactly one original trap using its direction and
+opaque scan token. A valid stale selection has no effect but consumes the shared
+10-second Operator cooldown; empty/expired selections reject without cooldown.
+The effect lasts 5 seconds. `operator:unlock-door` shares that cooldown and token
+lifetime, with a separate captured door target/version. Lockdown blocks both
+Operator actions while Saboteur remains active.
 
 `saboteur:place-trap` accepts only an empty floor excluding the Thief, gift, doors
 and existing traps. Disabled traps count toward capacity. `saboteur:lock-door`
 rejects unknown, already locked or occupied doors. Placement and locking must leave
-a route to the gift treating every trap (even disabled) and unexpired locked door
-as blocked. Defaults remain shared: placement cooldown 10 seconds, lock duration
+a route to the gift treating every trap (even disabled) and permanently locked door
+as blocked. Defaults remain shared: placement cooldown 10 seconds, relock protection
 5 seconds and lock cooldown 15 seconds. Failed actions consume no gameplay cooldown.
-Doors reopen logically when their server timestamp expires, without a hidden-change
-notification. All ordinary updates arrive on the fixed snapshot cadence; ability
+Doors remain locked until a token-bound Operator unlock succeeds; opening
+adds a five-second per-door relock protection. All ordinary updates arrive on the fixed snapshot cadence; ability
 ACKs contain no affected counts, targets, IDs or extra information.
 
 A cancellable one-shot timer resolves the monotonic deadline even with idle clients.
@@ -100,3 +102,7 @@ active rooms under existing rules; delivery after forced disconnection is not
 guaranteed. These bounds cover application/Engine.IO buffering, not OS socket
 buffers. Healthy clients are unaffected. Production Origin checks use Engine.IO
 middleware for initial, polling and existing-session upgrade requests.
+
+Permanent door migration: see [Contracts](../../docs/CONTRACTS.md#permanent-door-lock-and-directional-unlock-59).
+Operator unlock and trap disable share the 10-second cooldown. Door IDs/versions
+stay private to the server/cache or authorized Saboteur view, never the Operator.

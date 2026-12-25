@@ -149,6 +149,7 @@ test('operator sees only scanner directions and readiness, no map', () => {
       kind: 'operator',
       scanToken: 'token',
       trapDirections: ['NE', 'S'],
+      lockedDoorDirections: [],
       abilityCooldownMs: 2_300,
     },
   });
@@ -176,13 +177,13 @@ test('saboteur lists doors with lock state', () => {
       gift: { x: 2, y: 0 },
       thiefPosition: { x: 0, y: 0 },
       traps: [{ id: 't1', x: 2, y: 0, disabledRemainingMs: 0 }],
-      doors: [{ id: 'd1', lockedRemainingMs: 4_200 }],
+      doors: [{ id: 'd1', locked: true, relockProtectedRemainingMs: 0 }],
       trapPlacementCooldownMs: 0,
       doorLockCooldownMs: 0,
     },
   });
   expect(html).toContain('Traps: 1 / 10.');
-  expect(html).toContain('Door at (1, 0) – locked, 5 s');
+  expect(html).toContain('Door at (1, 0) - locked');
   expect(html).toContain('Trap at (2, 0)');
   expect(html).toContain('aria-label="Remove trap at (2, 0)"');
 });
@@ -196,6 +197,7 @@ const operatorState: MatchState = {
     kind: 'operator',
     scanToken: 'token',
     trapDirections: ['NE'],
+    lockedDoorDirections: [],
     abilityCooldownMs: 0,
   },
 };
