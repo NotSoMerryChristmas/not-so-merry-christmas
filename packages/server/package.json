@@ -17,6 +17,8 @@
     "socket.io-client": "4.8.4"
   },
   "scripts": {
-    "dev": "vite build --ssr src/start.ts --outDir dist/app && node dist/app/start.js"
+    "dev": "vite build --ssr src/start.ts --outDir dist/app && node dist/app/start.js",
+    "build": "vite build --ssr src/production.ts --outDir dist/prod",
+    "start": "node dist/prod/production.js"
   }
 }

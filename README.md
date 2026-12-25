@@ -23,6 +23,7 @@ clients request actions and receive only role-authorized information.
 - [Architecture and planned structure](docs/ARCHITECTURE.md)
 - [Multiplayer contract foundation](docs/CONTRACTS.md)
 - [Roadmap and provisional responsibilities](docs/ROADMAP.md)
+- [Production build and Render Free runbook](docs/DEPLOYMENT.md)
 - [Agent guide](AGENTS.md) and [local skill catalog](.agents/skills/README.md)
 
 See [Visual Design](docs/VISUAL_DESIGN.md) for the approved references and

@@ -8,7 +8,7 @@ import {
   type MatchOptions,
 } from './match.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import { useAbility, type Ability } from './abilities.js';
@@ -69,6 +69,68 @@ const scheduleDeadline = (expire: () => void, delay: number) => {
   return () => clearTimeout(timer);
 };
 
+export interface ServerSecurityOptions {
+  readonly requestListener?: RequestListener;
+  readonly allowedOrigins?: ReadonlySet<string>;
+  readonly allowMissingOriginForSafeGet?: boolean;
+  readonly maxConnections?: number;
+  readonly maxRooms?: number;
+  readonly maxHandshakesPerSecond?: number;
+  readonly lobbyTtlMs?: number;
+  readonly finishedRoomTtlMs?: number;
+  readonly idleSocketTtlMs?: number;
+  readonly cleanupIntervalMs?: number;
+}
+
+export const DEFAULT_SERVER_LIMITS = Object.freeze({
+  maxConnections: 64,
+  maxRooms: 8,
+  maxHandshakesPerSecond: 32,
+  lobbyTtlMs: 30 * 60_000,
+  finishedRoomTtlMs: 5 * 60_000,
+  idleSocketTtlMs: 2 * 60_000,
+  cleanupIntervalMs: 30_000,
+});
+
+function positiveLimit(name: string, value: number): number {
+  if (!Number.isSafeInteger(value) || value <= 0)
+    throw new Error(`${name} must be a positive safe integer`);
+  return value;
+}
+
+function isSocketIoPath(rawUrl: string): boolean {
+  const queryIndex = rawUrl.indexOf('?');
+  const pathname = (
+    queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex)
+  ).toLowerCase();
+  return pathname === '/socket.io' || pathname.startsWith('/socket.io/');
+}
+
+function checkOriginPolicy(
+  req: {
+    method?: string;
+    headers: Record<string, string | string[] | undefined>;
+  },
+  allowedOrigins: ReadonlySet<string>,
+  allowMissingOriginForSafeGet: boolean,
+): string | undefined {
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite !== undefined && fetchSite !== 'same-origin')
+    return 'Forbidden origin';
+  const origin = req.headers.origin;
+  const upgrade = req.headers.upgrade;
+  const isUpgrade =
+    typeof upgrade === 'string' && upgrade.toLowerCase() === 'websocket';
+  if (origin !== undefined) {
+    if (typeof origin !== 'string' || !allowedOrigins.has(origin))
+      return 'Forbidden origin';
+    return undefined;
+  }
+  if (!allowMissingOriginForSafeGet || isUpgrade || req.method !== 'GET')
+    return 'Origin required';
+  return undefined;
+}
+
 /** Server-authoritative room lifecycle, movement and recipient snapshots. */
 export function createLobbyServer(
   now: () => number = () => performance.now(),
@@ -78,17 +140,185 @@ export function createLobbyServer(
     expire: () => void,
     delay: number,
   ) => () => void = scheduleDeadline,
+  securityOptions: ServerSecurityOptions = {},
 ) {
-  const http = createServer();
+  const limits = {
+    maxConnections: positiveLimit(
+      'maxConnections',
+      securityOptions.maxConnections ?? DEFAULT_SERVER_LIMITS.maxConnections,
+    ),
+    maxRooms: positiveLimit(
+      'maxRooms',
+      securityOptions.maxRooms ?? DEFAULT_SERVER_LIMITS.maxRooms,
+    ),
+    maxHandshakesPerSecond: positiveLimit(
+      'maxHandshakesPerSecond',
+      securityOptions.maxHandshakesPerSecond ??
+        DEFAULT_SERVER_LIMITS.maxHandshakesPerSecond,
+    ),
+    lobbyTtlMs: positiveLimit(
+      'lobbyTtlMs',
+      securityOptions.lobbyTtlMs ?? DEFAULT_SERVER_LIMITS.lobbyTtlMs,
+    ),
+    finishedRoomTtlMs: positiveLimit(
+      'finishedRoomTtlMs',
+      securityOptions.finishedRoomTtlMs ??
+        DEFAULT_SERVER_LIMITS.finishedRoomTtlMs,
+    ),
+    idleSocketTtlMs: positiveLimit(
+      'idleSocketTtlMs',
+      securityOptions.idleSocketTtlMs ?? DEFAULT_SERVER_LIMITS.idleSocketTtlMs,
+    ),
+    cleanupIntervalMs: positiveLimit(
+      'cleanupIntervalMs',
+      securityOptions.cleanupIntervalMs ??
+        DEFAULT_SERVER_LIMITS.cleanupIntervalMs,
+    ),
+  };
+  const allowedOrigins = securityOptions.allowedOrigins;
+  const allowMissingOriginForSafeGet =
+    securityOptions.allowMissingOriginForSafeGet ?? false;
+  let handshakeWindowStart = now();
+  let handshakeCount = 0;
+
+  const engineClients = new Set<string>();
+  const http = securityOptions.requestListener
+    ? createServer(securityOptions.requestListener)
+    : createServer();
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     maxHttpBufferSize: FOUR_PLAYER_RULES.maxPayloadBytes,
+    allowRequest: (req, callback) => {
+      const rawUrl = req.url ?? '';
+      if (
+        !rawUrl.startsWith('/') ||
+        rawUrl.startsWith('//') ||
+        rawUrl.length > 2048
+      ) {
+        callback('Invalid request', false);
+        return;
+      }
+      let url: URL;
+      try {
+        url = new URL(rawUrl, 'http://localhost');
+      } catch {
+        callback('Invalid request', false);
+        return;
+      }
+      if (allowedOrigins !== undefined) {
+        const denial = checkOriginPolicy(
+          req,
+          allowedOrigins,
+          allowMissingOriginForSafeGet,
+        );
+        if (denial) {
+          callback(denial, false);
+          return;
+        }
+      }
+      const sid = url.searchParams.get('sid');
+      const isExistingSession = sid !== null && engineClients.has(sid);
+      if (!isExistingSession) {
+        const time = now();
+        if (time - handshakeWindowStart >= 1000) {
+          handshakeWindowStart = time;
+          handshakeCount = 0;
+        }
+        handshakeCount++;
+        if (handshakeCount > limits.maxHandshakesPerSecond) {
+          callback('Rate limited', false);
+          return;
+        }
+        if (io.engine.clientsCount >= limits.maxConnections) {
+          callback('Server busy', false);
+          return;
+        }
+      }
+      callback(null, true);
+    },
   });
+  io.engine.on('connection', (conn) => {
+    engineClients.add(conn.id);
+    conn.once('close', () => engineClients.delete(conn.id));
+  });
+  // Engine.IO only invokes allowRequest on initial handshakes; guard subsequent /socket.io HTTP requests (e.g. POST polling with sid) too.
+  if (allowedOrigins !== undefined) {
+    const listeners = [...http.listeners('request')] as RequestListener[];
+    http.removeAllListeners('request');
+    http.on('request', (req, res) => {
+      if (isSocketIoPath(req.url ?? '')) {
+        const denial = checkOriginPolicy(
+          req,
+          allowedOrigins,
+          allowMissingOriginForSafeGet,
+        );
+        if (denial) {
+          res.statusCode = 403;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end('Forbidden');
+          return;
+        }
+      }
+      for (const listener of listeners) listener(req, res);
+    });
+  }
   type Member = { socketId: string; playerId: string; displayName: string };
   const rooms = new Map<string, Member[]>();
   const memberships = new Map<string, string>();
   const matches = new Map<string, CanonicalMatch>();
   const snapshotStops = new Map<string, () => void>();
   const deadlineStops = new Map<string, () => void>();
+  const lobbyLastActivity = new Map<string, number>();
+  const finishedAt = new Map<string, number>();
+  const socketLastActivity = new Map<string, number>();
+  function expireRoom(code: string) {
+    const members = rooms.get(code) ?? [];
+    stopSnapshots(code);
+    rooms.delete(code);
+    matches.delete(code);
+    lobbyLastActivity.delete(code);
+    finishedAt.delete(code);
+    for (const member of members) {
+      memberships.delete(member.socketId);
+      socketLastActivity.delete(member.socketId);
+    }
+    for (const member of members)
+      io.sockets.sockets.get(member.socketId)?.disconnect(true);
+  }
+  function cleanup() {
+    const time = now();
+    for (const [socketId, lastActive] of [...socketLastActivity]) {
+      if (
+        !memberships.has(socketId) &&
+        time >= lastActive &&
+        time - lastActive >= limits.idleSocketTtlMs
+      ) {
+        socketLastActivity.delete(socketId);
+        io.sockets.sockets.get(socketId)?.disconnect(true);
+      }
+    }
+    for (const [code, lastActive] of [...lobbyLastActivity]) {
+      if (
+        !matches.has(code) &&
+        time >= lastActive &&
+        time - lastActive >= limits.lobbyTtlMs
+      )
+        expireRoom(code);
+    }
+    for (const [code, match] of [...matches]) {
+      if (!match.result) continue;
+      const doneAt = finishedAt.get(code);
+      if (doneAt === undefined) {
+        finishedAt.set(code, time);
+        continue;
+      }
+      if (time >= doneAt && time - doneAt >= limits.finishedRoomTtlMs)
+        expireRoom(code);
+    }
+  }
+  const cleanupTimer = setInterval(cleanup, limits.cleanupIntervalMs);
+  cleanupTimer.unref?.();
   function stopSnapshots(code: string) {
     matches.get(code)?.operatorScans.clear();
     snapshotStops.get(code)?.();
@@ -117,7 +347,10 @@ export function createLobbyServer(
   ): MatchFinished | undefined {
     const match = matches.get(code)!;
     const result = finishMatch(match, reason);
-    if (result) stopSnapshots(code);
+    if (result) {
+      stopSnapshots(code);
+      finishedAt.set(code, now());
+    }
     return result;
   }
   function sendResult(code: string, result: MatchFinished) {
@@ -165,6 +398,8 @@ export function createLobbyServer(
       for (const member of members) memberships.delete(member.socketId);
       rooms.delete(code);
       matches.delete(code);
+      lobbyLastActivity.delete(code);
+      finishedAt.delete(code);
       return () => {
         for (const member of members)
           io.to(member.socketId).emit('room:closed', {
@@ -176,6 +411,10 @@ export function createLobbyServer(
     if (!rooms.has(code)) {
       matches.delete(code);
       stopSnapshots(code);
+      lobbyLastActivity.delete(code);
+      finishedAt.delete(code);
+    } else if (!match) {
+      lobbyLastActivity.set(code, now());
     }
     return () => {
       if (result)
@@ -187,6 +426,11 @@ export function createLobbyServer(
     };
   }
   io.on('connection', (socket) => {
+    if (io.engine.clientsCount > limits.maxConnections) {
+      socket.disconnect(true);
+      return;
+    }
+    socketLastActivity.set(socket.id, now());
     let lastId = 0;
     let windowStart = now();
     let count = 0;
@@ -215,6 +459,7 @@ export function createLobbyServer(
         const fail = (code: ErrorCode) =>
           ack({ ok: false, requestId: id, code });
         const time = now();
+        socketLastActivity.set(socket.id, time);
         if (time - windowStart >= 1000) {
           windowStart = time;
           count = 0;
@@ -314,7 +559,10 @@ export function createLobbyServer(
                   time,
                 )
               : useAbility(match, member.playerId, action, time);
-          if (outcome.result) stopSnapshots(code);
+          if (outcome.result) {
+            stopSnapshots(code);
+            finishedAt.set(code, time);
+          }
           if (outcome.error) fail(outcome.error);
           else ack({ ok: true, requestId: id });
           if (outcome.result) sendResult(code, outcome.result);
@@ -361,6 +609,7 @@ export function createLobbyServer(
             return;
           }
           matches.set(code, prepared);
+          lobbyLastActivity.delete(code);
           ack({ ok: true, requestId: id });
           members.forEach((member, index) =>
             io.to(member.socketId).emit('match:state', snapshots[index]!),
@@ -409,6 +658,10 @@ export function createLobbyServer(
         }
         let code: string;
         if (event === 'room:create') {
+          if (rooms.size >= limits.maxRooms) {
+            fail('ACTION_REJECTED');
+            return;
+          }
           do {
             code = Array.from(
               { length: 6 },
@@ -434,6 +687,7 @@ export function createLobbyServer(
         };
         rooms.set(code, [...(rooms.get(code) ?? []), member]);
         memberships.set(socket.id, code);
+        lobbyLastActivity.set(code, time);
         ack({ ok: true, requestId: id });
         socket.emit('room:joined', {
           playerId: member.playerId,
@@ -443,6 +697,7 @@ export function createLobbyServer(
       });
     }
     socket.on('disconnect', () => {
+      socketLastActivity.delete(socket.id);
       if (memberships.has(socket.id)) depart(socket.id, false)();
     });
   });
@@ -451,7 +706,15 @@ export function createLobbyServer(
     io,
     close: () =>
       new Promise<void>((resolve, reject) => {
-        for (const code of snapshotStops.keys()) stopSnapshots(code);
+        clearInterval(cleanupTimer);
+        for (const code of [...snapshotStops.keys()]) stopSnapshots(code);
+        rooms.clear();
+        memberships.clear();
+        matches.clear();
+        lobbyLastActivity.clear();
+        finishedAt.clear();
+        socketLastActivity.clear();
+        engineClients.clear();
         io.close((error) => (error ? reject(error) : resolve()));
       }),
   };
