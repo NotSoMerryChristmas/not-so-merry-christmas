@@ -35,9 +35,10 @@ export function drawPlan(
   c: CanvasRenderingContext2D,
   path: readonly Position[],
   guess: Position | null,
+  scale = 1,
 ) {
   if (!path.length && !guess) return;
-  c.resetTransform();
+  c.setTransform(scale, 0, 0, scale, 0, 0);
   const center = (v: number) => v * size + size / 2;
   for (const [i, tile] of path.entries()) {
     const previous = path[i - 1] ?? tile;

@@ -1,0 +1,144 @@
+{
+  "logicalTileSize": 32,
+  "thiefFrames": {
+    "width": 64,
+    "height": 64,
+    "columns": ["idle", "stepA", "stepB"],
+    "rows": ["right", "left"]
+  },
+  "assets": [
+    {
+      "path": "thief/thief-bidirectional-64.png",
+      "width": 192,
+      "height": 128,
+      "mode": "RGBA",
+      "sha256": "4fabb3d57b9239e1ac004a4c8f5a552103e10ec6e54ee47252186d271197702f"
+    },
+    {
+      "path": "environment/wall-panel-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "5c0cc9b479acf59364ff4174194b9bb6380145b668136189fb7f67bef45cb3f6"
+    },
+    {
+      "path": "environment/floor-metal-1-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "a5ddf96ca773824faaa1eff8568942b5880b64e477ae78869e1211856a212cb0"
+    },
+    {
+      "path": "environment/floor-metal-2-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "d8f3e81689c2151832a0c90f11573a355da41deac9396969d5e2fc42e0fa3389"
+    },
+    {
+      "path": "gates/gate-open-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "fc69c91af977678a435da293994a62d5e73a4c6c7b69b05bbfd44521ccab25a8"
+    },
+    {
+      "path": "gates/gate-locked-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "7fb339bbe59f50f54eb1a2f1e538ba8f5397b7e0a65a649046e043c5495fc227"
+    },
+    {
+      "path": "gates/gate-neutral-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "fc69c91af977678a435da293994a62d5e73a4c6c7b69b05bbfd44521ccab25a8"
+    },
+    {
+      "path": "decor/bell-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "e2117f66b22e4b3943de3eb304a16b73de81df382aa2db69042e6952ba3cc849"
+    },
+    {
+      "path": "decor/candy-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "e5673c058eaae4af3f64ac49f91bbbf18a1b31ab67dbb876ca9cd1e62e3b0a0d"
+    },
+    {
+      "path": "decor/control-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "90470abeb4c88bd4c615f133d87bf42a8493fc9e2baa5ae06e75ae0a65223844"
+    },
+    {
+      "path": "decor/lamp-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "75fc985443773e0a5d16c5c79d904ec76ed569e251146efbcb6c770bbf967c18"
+    },
+    {
+      "path": "decor/sign-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "fdc72d8876f78e519dbf7635510b788d566fde84f6fea4a9b294d237a8f9b7e1"
+    },
+    {
+      "path": "decor/vent-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "2cb5ddd06a16c16e4b34c8067e91bfe411bc95d153ad8a2fef4a558f13e632c5"
+    },
+    {
+      "path": "decor/wreath-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "d45d8c0a021c18fe1f57229d5fe466f6aeac50322e4bab61d9cadf70f0622a6c"
+    },
+    {
+      "path": "traps/trap-active-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA",
+      "sha256": "e76ed1b3efbfbe1b414c3eaf9ad843ce8aa5266b3085bfdb200df09af347b978"
+    },
+    {
+      "path": "traps/trap-disabled-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA",
+      "sha256": "b6d1e93f56e267a18bd0eeb6475e597c7fcfea9b3ad3a64bcd0420192f5a325a"
+    },
+    {
+      "path": "traps/trap-occupied-active-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA",
+      "sha256": "93bfaedebbdb3186bb2aa606f6a6fa63d6a3bbbf33edca62ddff4cf7250fb6ff"
+    },
+    {
+      "path": "traps/trap-occupied-disabled-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA",
+      "sha256": "172730ddc45ffbd08968ac730b9db722bb92b8465262363ec7bd94904edc66cd"
+    },
+    {
+      "path": "gift/golden-gift-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA",
+      "sha256": "6de675400064b5a82a876c09fe03cc62eb7d453fedc363eca16516d212f7dcfe"
+    }
+  ]
+}
