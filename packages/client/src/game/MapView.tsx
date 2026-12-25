@@ -1,11 +1,18 @@
 import type { PhaserAdapter, PhaserCallbacks, RenderView } from '@nsmc/shared';
 import { useEffect, useRef } from 'react';
+import { selectMap, type RoomState } from '../room/store.js';
 
 /** Client-side factory from CONTRACTS.md; implemented by the Phaser owner (#25). */
 export type CreatePhaserAdapter = (
   container: HTMLElement,
   callbacks: PhaserCallbacks,
 ) => PhaserAdapter;
+
+/** The part of the room store the map reads. */
+export interface MapSource {
+  getState(): RoomState;
+  subscribe(listener: () => void): () => void;
+}
 
 /**
  * Pushes views into an adapter. Every call is a full replacement; a new match
@@ -22,56 +29,64 @@ export function createViewSync(adapter: PhaserAdapter) {
   };
 }
 
+/**
+ * Follows the store directly instead of waiting for a React render, so
+ * lockdown, Operator, finish, closure and disconnect clear the world and its
+ * input inside the same store update. Returns the cleanup.
+ */
+export function bindMap(source: MapSource, adapter: PhaserAdapter) {
+  const push = createViewSync(adapter);
+  let shown: ReturnType<typeof selectMap> | null = null;
+  const update = () => {
+    const next = selectMap(source.getState());
+    // Other store fields (errors, pending) change nothing on the map.
+    if (shown && next.matchId === shown.matchId && next.view === shown.view)
+      return;
+    shown = next;
+    push(next.matchId, next.view);
+  };
+  update();
+  const unsubscribe = source.subscribe(update);
+  return () => {
+    unsubscribe();
+    adapter.setView(null);
+  };
+}
+
 interface Props {
-  readonly matchId: string;
-  /** null during lockdown: the adapter clears world, caches and input. */
-  readonly view: RenderView | null;
+  readonly source: MapSource;
   readonly callbacks: PhaserCallbacks;
   readonly createAdapter: CreatePhaserAdapter | undefined;
   readonly label: string;
 }
 
-export function MapView({
-  matchId,
-  view,
-  callbacks,
-  createAdapter,
-  label,
-}: Props) {
+export function MapView({ source, callbacks, createAdapter, label }: Props) {
   const container = useRef<HTMLDivElement>(null);
-  const sync = useRef<ReturnType<typeof createViewSync> | null>(null);
   // Callbacks are installed once per mount; they read the latest props.
-  const latest = useRef({ matchId, view, callbacks });
-  latest.current = { matchId, view, callbacks };
+  const latest = useRef(callbacks);
+  latest.current = callbacks;
 
   useEffect(() => {
     const element = container.current;
     if (!element || !createAdapter) return;
     const stable: PhaserCallbacks = {
-      onMove: (direction) => latest.current.callbacks.onMove(direction),
-      onPlaceTrap: (position) => latest.current.callbacks.onPlaceTrap(position),
-      onLockDoor: (doorId) => latest.current.callbacks.onLockDoor(doorId),
-      onRemoveTrap: (trapId) => latest.current.callbacks.onRemoveTrap(trapId),
+      onMove: (direction) => latest.current.onMove(direction),
+      onPlaceTrap: (position) => latest.current.onPlaceTrap(position),
+      onLockDoor: (doorId) => latest.current.onLockDoor(doorId),
+      onRemoveTrap: (trapId) => latest.current.onRemoveTrap(trapId),
     };
     const adapter = createAdapter(element, stable);
-    const push = createViewSync(adapter);
-    sync.current = push;
-    push(latest.current.matchId, latest.current.view);
+    const unbind = bindMap(source, adapter);
     return () => {
-      sync.current = null;
-      adapter.setView(null);
+      unbind();
       adapter.destroy();
     };
-  }, [createAdapter]);
-
-  useEffect(() => {
-    sync.current?.(matchId, view);
-  }, [matchId, view]);
+  }, [createAdapter, source]);
 
   if (!createAdapter)
     return (
       <p className="map-pending" role="status">
-        Map view is not available in this build yet.
+        Map view is not available in this build.
       </p>
     );
   return <div className="map" ref={container} role="img" aria-label={label} />;

@@ -8,7 +8,7 @@ import { Match } from './screens/Match.js';
 
 interface Props {
   readonly store: RoomStore;
-  /** Phaser factory for role maps; absent until the #25 adapter exists. */
+  /** Phaser factory for role maps; tests leave it out to skip the canvas. */
   readonly createAdapter?: CreatePhaserAdapter;
 }
 
@@ -61,6 +61,7 @@ export function App({ store, createAdapter }: Props) {
           actionError={state.actionError}
           leaving={leaving}
           createAdapter={createAdapter}
+          mapSource={store}
           onMove={(direction) => void store.move(direction)}
           onPlaceTrap={(position) => void store.placeTrap(position)}
           onLockDoor={(doorId) => void store.lockDoor(doorId)}

@@ -82,6 +82,12 @@ function matchHtml(match: MatchState) {
       actionError={null}
       leaving={false}
       createAdapter={undefined}
+      mapSource={{
+        getState: () => {
+          throw new Error('not read without an adapter');
+        },
+        subscribe: () => () => {},
+      }}
       onMove={() => {}}
       onPlaceTrap={() => {}}
       onLockDoor={() => {}}

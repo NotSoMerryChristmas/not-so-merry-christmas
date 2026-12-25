@@ -96,9 +96,12 @@ with no retained room. Open several browser windows to see the shared lobby
 list. With four players the host starts the match; each window then shows only
 its own role screen from the server snapshot (timer, lockdown, Thief move buttons
 and arrow/WASD keys, Operator scanner, Saboteur trap count and door locks) and the
-result screen. Role maps need the Phaser adapter factory (`createPhaserAdapter`,
-#25); until `main.tsx` passes one, the map area shows a status message. Operator
-selected-direction disable, Saboteur trap removal and Navigator tools are #26.
+result screen. Thief, Navigator and Saboteur maps use the #25 Phaser adapter
+(`createPhaserAdapter`, passed in `main.tsx`). The map follows the store
+directly, so lockdown, Operator, finish, room closure and a lost connection
+clear the world and its input in the same update; heist gameplay requests are
+not sent while locked. Operator selected-direction disable, Saboteur trap
+removal and Navigator tools are #26.
 
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.

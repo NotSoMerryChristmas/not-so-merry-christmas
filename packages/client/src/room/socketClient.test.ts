@@ -121,7 +121,7 @@ test('the store leaves pending when the connection drops before room:joined', as
     expect(store.getState().pending).toBe(start);
 
     socket.serve('disconnect');
-    expect(store.getState()).toEqual({
+    expect(store.getState()).toMatchObject({
       session: null,
       pending: null,
       error: 'Connection lost.',

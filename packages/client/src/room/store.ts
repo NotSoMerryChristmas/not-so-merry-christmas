@@ -6,6 +6,7 @@ import {
   type MatchFinished,
   type MatchState,
   type Position,
+  type RenderView,
   type Role,
   type RoomJoined,
 } from '@nsmc/shared';
@@ -118,7 +119,9 @@ export function createRoomStore(client: RoomClient) {
   }
 
   async function act(action: Action, request: () => Promise<RoomResult>) {
-    if (!state.match || inFlight.has(action)) return;
+    // Lockdown removes all gameplay input; the server would reject it anyway.
+    if (!state.match || state.match.view.kind === 'locked') return;
+    if (inFlight.has(action)) return;
     inFlight.add(action);
     set({ actionError: null });
     try {
@@ -188,3 +191,23 @@ export function createRoomStore(client: RoomClient) {
 }
 
 export type RoomStore = ReturnType<typeof createRoomStore>;
+
+/** What the Phaser map shows: a world view, or null (clears world and input). */
+export interface MapSelection {
+  readonly matchId: string | null;
+  readonly view: RenderView | null;
+}
+
+/**
+ * Null for Operator (no world view), lockdown, the result screen and outside a
+ * match, so lifecycle transitions clear the map in the same store update.
+ */
+export function selectMap(state: RoomState): MapSelection {
+  const match = state.result ? null : state.match;
+  if (!match) return { matchId: null, view: null };
+  const { view } = match;
+  return {
+    matchId: match.matchId,
+    view: view.kind === 'locked' || view.kind === 'operator' ? null : view,
+  };
+}

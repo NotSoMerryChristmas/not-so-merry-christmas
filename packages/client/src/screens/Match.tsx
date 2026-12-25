@@ -12,7 +12,11 @@ import type {
   TrapDirection,
 } from '@nsmc/shared';
 import { useEffect, useRef } from 'react';
-import { MapView, type CreatePhaserAdapter } from '../game/MapView.js';
+import {
+  MapView,
+  type CreatePhaserAdapter,
+  type MapSource,
+} from '../game/MapView.js';
 
 export const ROLE_NAMES: Readonly<Record<Role, string>> = {
   thief: 'Thief',
@@ -73,6 +77,8 @@ interface Props {
   readonly actionError: string | null;
   readonly leaving: boolean;
   readonly createAdapter: CreatePhaserAdapter | undefined;
+  /** The store; the map follows it directly so clears are synchronous. */
+  readonly mapSource: MapSource;
   readonly onMove: (direction: Direction) => void;
   readonly onPlaceTrap: (position: Position) => void;
   readonly onLockDoor: (doorId: DoorId) => void;
@@ -115,8 +121,7 @@ export function Match(props: Props) {
 
       {match.role !== 'operator' && (
         <MapView
-          matchId={match.matchId}
-          view={active && active.view.kind !== 'operator' ? active.view : null}
+          source={props.mapSource}
           callbacks={callbacks}
           createAdapter={props.createAdapter}
           label={`${ROLE_NAMES[match.role]} map`}

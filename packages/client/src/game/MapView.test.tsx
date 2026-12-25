@@ -31,8 +31,12 @@ test('views are pushed whole; a new match is cleared first', () => {
 test('without a Phaser factory the map area says so instead of drawing', () => {
   const html = renderToStaticMarkup(
     <MapView
-      matchId="m1"
-      view={thief}
+      source={{
+        getState: () => {
+          throw new Error('not read without an adapter');
+        },
+        subscribe: () => () => {},
+      }}
       createAdapter={undefined}
       label="Thief map"
       callbacks={{

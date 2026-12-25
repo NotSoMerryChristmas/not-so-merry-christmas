@@ -2,9 +2,12 @@ import type {
   LobbyState,
   MatchFinished,
   MatchState,
+  PhaserAdapter,
+  RenderView,
   SaboteurView,
 } from '@nsmc/shared';
 import { expect, test } from 'vitest';
+import { bindMap } from '../game/MapView.js';
 import { setupLiveClient } from './fakeSocket.js';
 import { createRoomStore } from './store.js';
 
@@ -211,4 +214,93 @@ test('a lost connection mid-match clears the match', async () => {
     role: null,
     error: 'Connection lost.',
   });
+});
+
+test('no gameplay request is sent during lockdown', async () => {
+  const { store, socket } = await inLobby();
+  socket.serve('match:state', locked);
+  const sent = socket.sent.length;
+  void store.move('north');
+  void store.placeTrap({ x: 0, y: 0 });
+  void store.lockDoor('d1');
+  expect(socket.sent.length).toBe(sent);
+
+  // Controls return with the next active snapshot.
+  socket.serve('match:state', thief);
+  void store.move('north');
+  expect(socket.last().event).toBe('thief:move');
+});
+
+function recordingAdapter() {
+  const views: (RenderView | null)[] = [];
+  const adapter: PhaserAdapter = {
+    setNavigatorTool: () => {},
+    clearNavigatorGuess: () => {},
+    clearNavigatorPath: () => {},
+    setView: (view) => void views.push(view),
+    destroy: () => {},
+  };
+  return { adapter, views };
+}
+
+test('the map clears in the same store update as lockdown and finish', async () => {
+  const { store, socket } = await inLobby();
+  const { adapter, views } = recordingAdapter();
+  const unbind = bindMap(store, adapter);
+  expect(views).toEqual([null]);
+
+  socket.serve('match:state', thief);
+  expect(views.at(-1)).toEqual(thief.view);
+  socket.serve('match:state', locked);
+  // No await or render in between: the world and its input are already gone.
+  expect(views.at(-1)).toBeNull();
+  socket.serve('match:state', thief);
+  expect(views.at(-1)).toEqual(thief.view);
+
+  // An unrelated store change does not repaint the map.
+  const count = views.length;
+  const moving = store.move('north');
+  socket.last().ack({ ok: false, requestId: 2, code: 'COOLDOWN' });
+  await moving;
+  expect(store.getState().actionError).not.toBeNull();
+  expect(views.length).toBe(count);
+
+  socket.serve('match:finished', finished);
+  expect(views.at(-1)).toBeNull();
+  unbind();
+  expect(views.at(-1)).toBeNull();
+});
+
+test('the map clears for Operator, disconnect and room closure', async () => {
+  const operator: MatchState = {
+    matchId: 'm1',
+    phase: 'playing',
+    remainingMs: 1000,
+    role: 'operator',
+    view: {
+      kind: 'operator',
+      scanToken: 'token',
+      trapDirections: [],
+      abilityCooldownMs: 0,
+    },
+  };
+  const first = await inLobby();
+  const a = recordingAdapter();
+  bindMap(first.store, a.adapter);
+  first.socket.serve('match:state', operator);
+  expect(a.views.every((view) => view === null)).toBe(true);
+
+  const second = await inLobby();
+  const b = recordingAdapter();
+  bindMap(second.store, b.adapter);
+  second.socket.serve('match:state', thief);
+  second.socket.serve('disconnect');
+  expect(b.views.at(-1)).toBeNull();
+
+  const third = await inLobby();
+  const c = recordingAdapter();
+  bindMap(third.store, c.adapter);
+  third.socket.serve('match:state', thief);
+  third.socket.serve('room:closed', { reason: 'player_left' });
+  expect(c.views.at(-1)).toBeNull();
 });
