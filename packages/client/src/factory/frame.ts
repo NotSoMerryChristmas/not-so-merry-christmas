@@ -14,6 +14,21 @@ export function dimensions(view: RenderView) {
   return { width: width * size, height: height * size };
 }
 
+/** Only authorized fields that affect pixels; duration countdowns are UI data. */
+export function visualKey(view: RenderView) {
+  if (view.kind === 'thief') return JSON.stringify([view.kind, view.cells]);
+  if (view.kind === 'navigator')
+    return JSON.stringify([view.kind, view.map, view.gift]);
+  return JSON.stringify([
+    view.kind,
+    view.map,
+    view.gift,
+    view.thiefPosition,
+    view.traps.map((t) => [t.x, t.y, t.disabledRemainingMs > 0]),
+    view.doors.map((d) => [d.id, d.lockedRemainingMs > 0]),
+  ]);
+}
+
 // Never infer a direction from local cells. A cooldown jump can only
 // animate a step in place. Never interpolate old positions or old terrain.
 export function stepped(previous: RenderView | null, next: RenderView) {

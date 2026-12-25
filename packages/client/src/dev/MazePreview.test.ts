@@ -35,12 +35,15 @@ vi.mock('phaser', () => ({
         canvas,
         width,
         height,
+        clearBeforeRender,
       }: {
         scene: new () => { create(): void };
         canvas: HTMLCanvasElement;
         width: number;
         height: number;
+        clearBeforeRender: boolean;
       }) {
+        expect(clearBeforeRender).toBe(false);
         canvas.width = width;
         canvas.height = height;
         this.scale.resize = vi.fn((w: number, h: number) => {
@@ -70,7 +73,8 @@ function setup() {
     return 1;
   });
   vi.stubGlobal('cancelAnimationFrame', cancel);
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+  const reduced = { matches: false };
+  vi.stubGlobal('window', { matchMedia: () => reduced });
   const context = {
     save: vi.fn(),
     restore: vi.fn(),
@@ -93,15 +97,20 @@ function setup() {
       height: 350,
     }),
   });
-  vi.stubGlobal('document', { createElement: () => canvas });
+  const document = { createElement: () => canvas, hidden: false };
+  vi.stubGlobal('document', document);
   const callbacks = {
     onMove: vi.fn(),
     onLockDoor: vi.fn(),
     onPlaceTrap: vi.fn(),
     onRemoveTrap: vi.fn(),
   };
-  const mount = () =>
-    createPhaserAdapter({ style: { overflow: '' } } as HTMLElement, callbacks);
+  const mount = (onAnnotation?: () => void) =>
+    createPhaserAdapter(
+      { style: { overflow: '' } } as HTMLElement,
+      callbacks,
+      onAnnotation,
+    );
   const press = (x: number, y: number, options: Partial<PointerEvent> = {}) => {
     const point = {
       clientX: 10 + 50 * x + 25,
@@ -120,6 +129,8 @@ function setup() {
   };
   return {
     mount,
+    document,
+    reduced,
     press,
     callbacks,
     canvas,
@@ -319,10 +330,11 @@ test('early cleanup, replacement, synchronous clear and repeated teardown', () =
     context.translate.mockClear();
     context.fillRect.mockClear();
     adapter.setView(fixture('navigator', true));
-    expect(context.translate.mock.calls).toEqual([[96, 32]]);
-    expect(context.fillRect).toHaveBeenCalledWith(142, 110, 36, 4);
+    expect(context.translate).not.toHaveBeenCalled();
+    expect(context.fillRect).not.toHaveBeenCalled();
     context.translate.mockClear();
     adapter.clearNavigatorGuess();
+    expect(context.fillRect).toHaveBeenCalledWith(142, 110, 36, 4);
     expect(context.translate).not.toHaveBeenCalled();
     context.fillRect.mockClear();
     adapter.clearNavigatorPath();
@@ -432,5 +444,138 @@ test('Thief input-facing persists through vertical input and resets on null', ()
   adapter.setView(null);
   adapter.setView(clear);
   expect(vi.mocked(paint).mock.calls.at(-1)![5]).toBe('right');
+  adapter.destroy();
+});
+
+test('annotation cue occurs only on successful local edits and once per path gesture', () => {
+  const { mount, boot, press, canvas } = setup();
+  const cue = vi.fn();
+  const adapter = mount(cue);
+  boot();
+  adapter.setView(fixture('navigator', false));
+  adapter.setNavigatorTool('guess');
+  press(0, 0);
+  expect(cue).not.toHaveBeenCalled();
+  press(3, 1);
+  expect(cue).toHaveBeenCalledTimes(1);
+  adapter.clearNavigatorPath();
+  adapter.setNavigatorTool('path');
+  const send = (type: string, x: number, y: number) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), {
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        clientX: 10 + 50 * x + 25,
+        clientY: 20 + 50 * y + 25,
+      }),
+    );
+  send('pointerdown', 1, 1);
+  send('pointermove', 2, 1);
+  send('pointermove', 3, 1);
+  send('pointerup', 3, 1);
+  expect(cue).toHaveBeenCalledTimes(2);
+  adapter.setView(fixture('navigator', false));
+  adapter.clearNavigatorPath();
+  expect(cue).toHaveBeenCalledTimes(2);
+  adapter.setView(null);
+  press(3, 1);
+  adapter.destroy();
+  press(3, 1);
+  expect(cue).toHaveBeenCalledTimes(2);
+});
+
+test('deterministic one-second paint workload for three authorized roles', () => {
+  for (const role of ['thief', 'navigator', 'saboteur'] as const) {
+    const { mount, boot } = setup();
+    const adapter = mount();
+    boot();
+    vi.mocked(paint).mockClear();
+    adapter.setView(fixture(role, false));
+    for (let frame = 1; frame <= 30; frame++) {
+      for (const draw of frames) draw();
+      if (frame % 3 === 0)
+        adapter.setView(structuredClone(fixture(role, false)));
+    }
+    console.log('PAINT WORKLOAD', role, vi.mocked(paint).mock.calls.length);
+    expect(vi.mocked(paint).mock.calls.length).toBe(1);
+    adapter.destroy();
+  }
+});
+
+test('animation paints only frame changes, respects reduced motion and hidden view clearing', () => {
+  const { mount, boot, document, reduced, context, canvas } = setup();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const adapter = mount();
+  boot();
+  adapter.setView(fixture('thief', false));
+  const moved = fixture('thief', true);
+  vi.mocked(paint).mockClear();
+  adapter.setView(moved);
+  expect(paint).toHaveBeenCalledTimes(1);
+  for (const time of [33, 66, 99, 120, 150, 200, 240, 300]) {
+    clock.mockReturnValue(time);
+    frames.forEach((draw) => draw());
+  }
+  expect(paint).toHaveBeenCalledTimes(3);
+  clock.mockReturnValue(1000);
+  adapter.setView(fixture('thief', false));
+  reduced.matches = true;
+  adapter.setView(moved);
+  const count = vi.mocked(paint).mock.calls.length;
+  clock.mockReturnValue(1100);
+  frames.forEach((draw) => draw());
+  expect(paint).toHaveBeenCalledTimes(count);
+  document.hidden = true;
+  adapter.setView(fixture('saboteur', false));
+  expect(canvas.style.visibility).toBe('hidden');
+  expect(paint).toHaveBeenCalledTimes(count);
+  document.hidden = false;
+  frames.forEach((draw) => draw());
+  expect(paint).toHaveBeenCalledTimes(count + 1);
+  document.hidden = true;
+  context.clearRect.mockClear();
+  adapter.setView(null);
+  expect(context.clearRect).toHaveBeenCalled();
+  expect(canvas.style.visibility).toBe('hidden');
+  adapter.destroy();
+  clock.mockRestore();
+});
+
+test('Saboteur countdowns do not repaint until gate/trap visual state changes', () => {
+  const { mount, boot } = setup();
+  const adapter = mount();
+  boot();
+  const view = fixture('saboteur', false);
+  if (view?.kind !== 'saboteur') throw Error();
+  vi.mocked(paint).mockClear();
+  const disabled = {
+    ...view,
+    traps: view.traps.map((t) => ({ ...t, disabledRemainingMs: 3000 })),
+  };
+  adapter.setView(disabled);
+  adapter.setView({
+    ...disabled,
+    trapPlacementCooldownMs: 999,
+    doorLockCooldownMs: 999,
+    traps: disabled.traps.map((t) => ({ ...t, disabledRemainingMs: 2000 })),
+    doors: disabled.doors.map((d) => ({
+      ...d,
+      lockedRemainingMs: d.lockedRemainingMs > 0 ? 1000 : 0,
+    })),
+  });
+  expect(paint).toHaveBeenCalledTimes(1);
+  adapter.setView({
+    ...disabled,
+    traps: disabled.traps.map((t) => ({ ...t, disabledRemainingMs: 0 })),
+  });
+  expect(paint).toHaveBeenCalledTimes(2);
+  adapter.setView({
+    ...disabled,
+    traps: disabled.traps.map((t) => ({ ...t, disabledRemainingMs: 0 })),
+    doors: disabled.doors.map((d) => ({ ...d, lockedRemainingMs: 0 })),
+  });
+  expect(paint).toHaveBeenCalledTimes(3);
   adapter.destroy();
 });

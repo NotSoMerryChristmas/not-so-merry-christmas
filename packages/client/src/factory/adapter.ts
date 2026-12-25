@@ -8,11 +8,18 @@ import type {
   Position,
 } from '@nsmc/shared';
 import { drawPlan, extendPath, gridPosition, pickTile } from './planning.js';
-import { dimensions, paint, stepped, projectedFacing } from './frame.js';
+import {
+  dimensions,
+  paint,
+  stepped,
+  projectedFacing,
+  visualKey,
+} from './frame.js';
 
 export function createPhaserAdapter(
   container: HTMLElement,
   callbacks: PhaserCallbacks,
+  onAnnotation?: () => void,
 ): PhaserAdapter {
   const previousOverflow = container.style.overflow;
   container.style.overflow = 'auto';
@@ -21,6 +28,11 @@ export function createPhaserAdapter(
   let facing: Facing = 'right';
   let textures: Textures | null = null;
   let disposed = false;
+  let pixels = '';
+  let painted = '';
+  let paintedPixels = '';
+  let paintedPlan = '';
+  let plan = '';
   let game: Phaser.Game | undefined;
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d')!;
@@ -29,6 +41,7 @@ export function createPhaserAdapter(
   let guess: Position | null = null;
   const path: Position[] = [];
   let pointer: number | null = null;
+  let strokeSounded = false;
   let tap: {
     id: number;
     x: number;
@@ -114,6 +127,7 @@ export function createPhaserAdapter(
     if (view?.kind !== 'navigator' || !tool || !event.isPrimary) return;
     if (event.type === 'pointerdown') {
       pointer = event.pointerId;
+      strokeSounded = false;
     } else if (
       tool !== 'path' ||
       pointer !== event.pointerId ||
@@ -122,8 +136,21 @@ export function createPhaserAdapter(
       return;
     const tile = pickTile(view.map, canvas.getBoundingClientRect(), event);
     if (!tile) return;
-    if (tool === 'guess') guess = tile;
-    else extendPath(path, tile);
+    if (tool === 'guess') {
+      guess = tile;
+      onAnnotation?.();
+    } else {
+      const before = path.map((p) => `${p.x},${p.y}`).join(';');
+      extendPath(path, tile);
+      if (
+        !strokeSounded &&
+        before !== path.map((p) => `${p.x},${p.y}`).join(';')
+      ) {
+        strokeSounded = true;
+        onAnnotation?.();
+      }
+    }
+    plan = JSON.stringify([guess, path]);
     draw();
   }
   function endStroke() {
@@ -143,6 +170,13 @@ export function createPhaserAdapter(
 
   function draw() {
     if (!view || !game || disposed || !textures) return;
+    if (document.hidden) return;
+    const now = performance.now();
+    const elapsed = now - stepStart;
+    const step = reduced.matches || elapsed >= 240 ? 0 : elapsed < 120 ? 1 : 2;
+    const stamp = `${step}:${facing}`;
+    if (painted === stamp && paintedPixels === pixels && paintedPlan === plan)
+      return;
     const { width, height } = dimensions(view);
     if (
       canvas.width !== width * backingScale ||
@@ -151,15 +185,15 @@ export function createPhaserAdapter(
       game.scale.resize(width * backingScale, height * backingScale);
     canvas.style.width = String(width * backingScale) + 'px';
     canvas.style.height = String(height * backingScale) + 'px';
-    const now = performance.now();
-    const elapsed = now - stepStart;
-    const step = reduced.matches || elapsed >= 240 ? 0 : elapsed < 120 ? 1 : 2;
     context.save();
     clear();
     paint(context, view, reduced.matches ? 0 : now, step, textures, facing);
     if (view.kind === 'navigator') drawPlan(context, path, guess, backingScale);
     context.restore();
     canvas.style.visibility = 'visible';
+    painted = stamp;
+    paintedPixels = pixels;
+    paintedPlan = plan;
   }
 
   class FactoryScene extends Phaser.Scene {
@@ -180,6 +214,7 @@ export function createPhaserAdapter(
       width: 96 * backingScale,
       height: 96 * backingScale,
       transparent: true,
+      clearBeforeRender: false,
       scene: FactoryScene,
       banner: false,
       autoFocus: false,
@@ -193,6 +228,8 @@ export function createPhaserAdapter(
   function setView(next: RenderView | null) {
     if (disposed) return;
     if (!next || next.kind !== view?.kind) {
+      painted = '';
+      plan = '';
       stepStart = -Infinity;
       facing = 'right';
       guess = null;
@@ -204,8 +241,13 @@ export function createPhaserAdapter(
     } else if (stepped(view, next)) stepStart = performance.now();
     if (next) facing = projectedFacing(view, next, facing);
     view = next;
-    clear();
-    canvas.style.visibility = 'hidden';
+    const nextPixels = next ? visualKey(next) : '';
+    if (!next || pixels !== nextPixels) {
+      clear();
+      canvas.style.visibility = 'hidden';
+      painted = '';
+    }
+    pixels = nextPixels;
     if (game?.isRunning) draw();
   }
   const cancelTextures = loadTextures(
@@ -233,12 +275,14 @@ export function createPhaserAdapter(
     clearNavigatorGuess() {
       if (view?.kind !== 'navigator') return;
       guess = null;
+      plan = JSON.stringify([guess, path]);
       draw();
     },
     clearNavigatorPath() {
       if (view?.kind !== 'navigator') return;
       endStroke();
       path.length = 0;
+      plan = JSON.stringify([guess, path]);
       draw();
     },
     destroy() {
