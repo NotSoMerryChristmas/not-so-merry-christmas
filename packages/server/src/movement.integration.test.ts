@@ -13,6 +13,7 @@ import { createLobbyServer } from './lobby.js';
 import { reachablePaths, parseMap, initializeMatch } from './match.js';
 import { MAZE_ROWS } from './maze.js';
 import type { MatchOptions } from './match.js';
+import { ackSchema, validateEvent } from './testing/wire.js';
 // Observe server-private lifecycle state without adding production inspection endpoints.
 vi.mock('./match.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./match.js')>();
@@ -25,6 +26,7 @@ const clients: Socket[] = [];
 const ticks = new Set<() => void>();
 const states = new Map<Socket, MatchState[]>();
 const counters = new Map<Socket, number>();
+const wire: { event: string; args: unknown[] }[] = [];
 afterEach(async () => {
   for (const c of clients) c.disconnect();
   clients.length = 0;
@@ -35,6 +37,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   clock = 0;
+  for (const record of wire.splice(0)) validateEvent(record.event, record.args);
 });
 function event<T>(client: Socket, name: string): Promise<T> {
   return new Promise((resolve) => client.once(name, resolve));
@@ -45,6 +48,7 @@ async function connect() {
     { reconnection: false, forceNew: true },
   );
   clients.push(c);
+  c.onAny((event: string, ...args: unknown[]) => wire.push({ event, args }));
   states.set(c, []);
   c.on('match:state', (s) => states.get(c)!.push(s));
   await event(c, 'connect');
@@ -57,7 +61,11 @@ async function request(
 ) {
   const id = (counters.get(c) ?? 0) + 1;
   counters.set(c, id);
-  return c.timeout(2000).emitWithAck(name, { requestId: id, ...payload });
+  const ack = await c
+    .timeout(2000)
+    .emitWithAck(name, { requestId: id, ...payload });
+  ackSchema.parse(ack);
+  return ack;
 }
 async function setup(
   realSchedule = false,
