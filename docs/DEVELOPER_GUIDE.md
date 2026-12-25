@@ -1,0 +1,197 @@
+# Developer Guide
+
+Detailed development and preview instructions moved from the project introduction.
+The historical verification records below apply only to their named revisions;
+they do not establish current release readiness. Start with [README](../README.md)
+for the current player-facing scope and known UI gaps.
+
+## Local development
+
+Prerequisites: Node.js 24 LTS, npm (included with Node), and Git. Clone the private
+repository using your GitHub access, then work from its root:
+
+```sh
+git clone https://github.com/NotSoMerryChristmas/not-so-merry-christmas.git
+cd not-so-merry-christmas
+npx --yes pnpm@10.34.10 install --frozen-lockfile
+```
+
+The repository pins pnpm 10.34.10. If that version is already installed, use
+`pnpm` in place of `npx --yes pnpm@10.34.10` below. No global installation is
+required. Node 24 is declared in `.node-version` and enforced during installation.
+
+```sh
+npx --yes pnpm@10.34.10 typecheck
+npx --yes pnpm@10.34.10 test
+npx --yes pnpm@10.34.10 lint
+npx --yes pnpm@10.34.10 format:check
+```
+
+All checks should exit successfully. Typecheck builds declaration files and
+incremental metadata under ignored package `dist/` directories; it does not
+produce runnable applications. The smoke test verifies that the client can
+resolve and load the shared TypeScript workspace package.
+
+For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
+`q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
+The lobby server command is documented below. The React menu and lobby use the live server (below); the
+isolated Phaser preview uses the same Vite server.
+
+Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
+TypeScript project references build shared declarations first; package root
+directories and ESLint import restrictions prevent crossing application internals.
+Shared must not depend on either application. The shared gameplay contract baseline
+is defined in `packages/shared/src` and [CONTRACTS.md](CONTRACTS.md);
+server/shared migration is implemented. The live UI/Phaser foundation is merged; the remaining selection/removal/planning controls and polish belong to #26.
+
+CI runs the same four checks for pull requests and pushes to `main` in one
+standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
+GitHub Actions included quota, configures no paid runner or service, and changes
+no billing settings. If included quota is exhausted, report the blocker rather
+than enabling paid usage.
+
+### Client (live menu and lobby)
+
+Start the [lobby server](#lobby-server) first, then in a second terminal:
+
+```sh
+npx --yes pnpm@10.34.10 --filter @nsmc/client dev
+```
+
+Open the URL Vite prints. The menu creates, joins and leaves real rooms: the
+client opens one same-origin Socket.IO connection on the first room request, and
+Vite forwards `/socket.io` to the server on `127.0.0.1:3001` in development
+(`packages/client/vite.config.ts`). Automatic reconnection is disabled; after a
+lost connection the next request opens a new connection starting at requestId 1,
+with no retained room. Open several browser windows to see the shared lobby
+list. With four players the host starts the match; each window then shows only
+its own role screen from the server snapshot (timer, lockdown, Thief move buttons
+and arrow/WASD keys, Operator scanner, Saboteur trap count and door locks) and the
+result screen. Thief, Navigator and Saboteur maps use the #25 Phaser adapter
+(`createPhaserAdapter`, passed in `main.tsx`). The map follows the store
+directly, so lockdown, Operator, finish, room closure and a lost connection
+clear the world and its input in the same update; heist gameplay requests are
+not sent while locked. Operator selected-direction disable, Saboteur trap
+removal and Navigator tools are #26.
+
+The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
+the live `socketClient.ts`. The mock client remains for Vitest only.
+
+### Phaser maze preview (development only)
+
+Run the client command above and open `/maze.html` on the URL printed by Vite.
+The default page still opens the menu. The preview has its own React root
+and a synthetic 9 × 7 fixture in `packages/client/src/dev/maze.ts`. Rows use
+`tiles[y][x]` order on a top-down square grid. The production build has only the main app entry; the standalone preview is
+not a production page. This page uses synthetic snapshots without a connection.
+
+- **Saboteur** shows live-state examples. Use **Next snapshot** to change
+  the Thief position, trap states, installed count and a door. The preview
+  uses a small illustrative trap list and reads capacity from the view.
+- **Navigator** keeps the same maze
+  and gift with static gates and no tracking or trap indicators.
+  Choose **Guess** and tap a floor or door to replace the local marker.
+  Choose **Path** and tap or drag through adjacent cardinal tiles. Backtrack
+  to shorten the path. Clear each overlay separately. **Next snapshot**
+  preserves both. Changing roles or clearing the world resets both and the tool.
+- **Thief** shows only nine local cells. A step plays in place when the
+  movement cooldown increases. No global position is inferred from the snapshot.
+- **Clear** sends `setView(null)`. **Unmount** destroys Phaser. **Mount**
+  starts a new instance. Operator has no world view.
+- **Simulated state** exercises lockdown, disconnect, room closure and finish.
+  Lockdown clears the Thief and Navigator, while Saboteur stays active. Return
+  to **Active** to check recovery without earlier annotations. In Saboteur,
+  **Next snapshot** shows a disabled trap beneath the Thief as a corner badge.
+
+The renderer in [factory/adapter.ts](../packages/client/src/factory/adapter.ts)
+replaces the current view on each update. The live integration passes null
+synchronously for Operator, lockdown, disconnect, closure and finish, then
+supplies a fresh authorized snapshot on recovery. Also clear before a new match.
+A primary press requests a move on an adjacent walkable Thief cell. For
+Saboteur, a completed short tap/click on an installed trap requests removal,
+an open door requests locking and empty floor requests placement. Map drags,
+pointer cancellation and cleared views cancel pending actions. Live removal
+controls remain pending #26; the preview callbacks do not send requests. Navigator annotations stay local.
+The preview supplies no-op gameplay callbacks. Reduced motion freezes cosmetic animation.
+
+**Current artwork.** The renderer uses the approved #42 PNG pack. See its
+[provenance](../packages/client/src/assets/issue42/README.md) and
+[manifest](../packages/client/src/assets/issue42/manifest.json). Earlier
+TypeScript placeholder drawings authored by OpenAI Codex, including the Coal Crew
+portraits described in
+the old preview notes, are superseded; they are not the current PNG asset credits.
+Stable cross-role environmental landmarks remain deferred. External keyboard
+movement does not supply horizontal facing to the current Thief DTO, so the
+renderer cannot always infer facing; direct local canvas input can set it.
+
+### Lobby server
+
+From the repository root after installation:
+
+```sh
+npx --yes pnpm@10.34.10 --filter @nsmc/server dev
+```
+
+This uses the existing Vite tooling to bundle the server/shared TypeScript, then
+starts Node at `http://127.0.0.1:3001`. Stop with Ctrl+C; restart after edits.
+Set `PORT` in your shell to use another port. The existing Vite proxy targets
+3001, so keep that port for the documented client flow; changing server `PORT`
+alone does not update the proxy. This development launcher does not serve the browser UI; use the Vite client.
+The production server serves the client and `/healthz` (see [Deployment](DEPLOYMENT.md)). The server supports rooms, match start, movement and the four ability actions;
+use the exact ACK/event contracts in docs/CONTRACTS.md. See the
+[server notes](../packages/server/README.md) for map format, initialization and
+departure behavior. Server movement/projections and trap/gift transitions are available;
+abilities and automatic timer expiry are available. Rooms are memory-only;
+restart loses all memberships. No reconnect recovery or accounts are provided.
+
+The server is bound to loopback for local development; remote browser deployment
+and cross-origin configuration follow the separate deployment/release gates. Tests use real
+Socket.IO clients on ephemeral loopback ports with automatic reconnection disabled.
+Run `npx --yes pnpm@10.34.10 test` to verify creation/joining, capacity, strict
+payloads, identity, request IDs/rate limiting, ACK ordering, host transfer, leave,
+and disconnect, plus server movement, projections, lockdown and terminal results.
+The live room/role baseline is merged. Operator selected-direction disable,
+Saboteur removal and Navigator tool controls remain pending #26, and full
+integrated gameplay/security validation is not complete.
+
+## Current verification and production workflow
+
+The server notes linked above describe map/lifecycle details; [CONTRACTS.md](CONTRACTS.md)
+is authoritative for current Operator scan-token behavior. Do not use old
+area-disable or empty-range-use descriptions as the current protocol.
+
+Use [MULTIPLAYER_TESTING.md](MULTIPLAYER_TESTING.md) for backend harness coverage,
+commands and its limits. Production build/start, environment variables, Origin
+policy and free-hosting constraints live in [DEPLOYMENT.md](DEPLOYMENT.md).
+For PowerShell local production startup after a build, set variables in the
+current terminal before starting the existing command:
+
+```powershell
+$env:ALLOWED_ORIGINS = 'http://127.0.0.1:3001'
+$env:PORT = '3001'
+npx --yes pnpm@10.34.10 start
+```
+
+Do not run development and production servers on the same port simultaneously.
+This is local startup guidance, not deployment authorization.
+See [DEMO_PLAN.md](DEMO_PLAN.md) for proposed presentation and submission preparation.
+
+## Historical verification records
+
+These are retained records, not fresh test results for the current revision.
+
+**Issue #25 checks** against `ce7c072` included typecheck, 385 Vitest tests,
+lint, formatting and a client build. Headless Edge passed simulated touch
+at 360 and 768 CSS pixels and mouse input at 1280. Checks covered planning,
+role changes, occupied traps, pixel clearing through simulated transitions,
+recovery and four unmount/remount cycles per viewport. Reduced motion was
+tested at 768. Physical devices and live multiplayer transitions remain
+unverified.
+
+Issue #4 verification against main `4b4b699dfcf56f9c8ee41f8f9b7285fbde8e8136`:
+typecheck, 303 Vitest tests, lint, format check and client build passed.
+The build contained only the menu entry. In headless Edge, ten toggle cycles
+left one canvas and one pending animation frame when mounted, zero of each
+after unmount, and no accumulated Phaser listeners. Desktop and narrow viewport
+screenshots were visually inspected. Vitest uses a mocked game for early
+unmount and repeated disposal checks.
