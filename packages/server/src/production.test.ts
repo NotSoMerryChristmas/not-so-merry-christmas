@@ -223,6 +223,13 @@ describe('HTTP static serving and /healthz', () => {
     await nodeOnce(server.http, 'listening');
     const port = (server.http.address() as AddressInfo).port;
 
+    writeFileSync(join(distDir, 'assets', 'cue.wav'), 'RIFF-test');
+    const wav = await rawGet(port, '/assets/cue.wav');
+    expect(wav.statusCode).toBe(200);
+    expect(wav.headers['content-type']).toBe('audio/wav');
+    expect(wav.headers['x-content-type-options']).toBe('nosniff');
+    expect(wav.body).toBe('RIFF-test');
+
     const health = await rawGet(port, '/healthz');
     expect(health.statusCode).toBe(200);
     expect(health.body).toBe('{"ok":true}');

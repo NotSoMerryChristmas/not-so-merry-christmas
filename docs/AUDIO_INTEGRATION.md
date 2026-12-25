@@ -1,0 +1,56 @@
+# Audio integration (#27)
+
+Uses the existing eleven WAVs unchanged. Source and project-use terms remain in
+[assets/audio/README.md](../assets/audio/README.md); no new music is generated.
+
+`audio/playback.ts` owns one Web Audio context, one background loop and one
+replaceable effect. Enable audio explicitly, then use the labelled volume and
+mute controls. Failed autoplay/loading is silent and never blocks gameplay.
+Effects are dropped if unavailable, never queued for later loading. Music starts
+quieter than effects. Mute and lifecycle resets cancel pending asynchronous work.
+
+`audio/session.ts` consumes only RoomClient events and accepted local actions.
+The main entry decorates the existing client; no Phaser socket or new network
+events are introduced. Cooldown increases or target door/trap confirmations in
+the subsequent authorized snapshot are required. Missing/ambiguous confirmation
+is dropped; ACK alone does not play a cue. First snapshots and recovery are
+silent baselines. Results replace gameplay audio; cancellation is silent.
+
+## #26 coordination boundary
+
+Use `session.action('disable', request)` for the exact original-token disable
+request; `session.action('remove', request, trapId)` for removal. The request
+returns the existing RoomResult, not a synthetic effect result. The decorator
+already handles move/place/lock; do not double-wrap those actions.
+
+Call `session.annotate()` only after a successful local Navigator guess placement
+or first valid path tile of a manual gesture. Never call on redraw, subsequent
+path points, snapshots or automatic lifecycle changes. No network event is needed.
+These pending controls/adapter notifications are not implemented by this task.
+On mute, call `session.cancelPending()` alongside playback mute; the included
+controls already do this, so unmuting cannot revive an earlier accepted action.
+
+Validate live original-token expiry/stale selection, removal confirmation and
+Navigator annotation with #26 on the same revision. Also complete four-human
+mix/privacy tests, speakers/headphones listening, browser/device accessibility
+and autoplay checks. Automated mocks or a running browser audio context do not
+constitute human listening or final issue #14/#20 validation.
+
+## Verification for this implementation
+
+The full local suite passed 467 tests in 23 files, with typecheck, lint,
+format and production client/server builds passing. The existing large-client
+chunk warning remains. All eleven WAV files are byte-identical to their Git
+baseline. Production static serving now permits `.wav` as `audio/wav`, retaining
+the existing path/security controls, with a targeted HTTP regression assertion.
+SHA-256 comparisons also confirmed all eleven emitted production WAVs match the
+original source files. Final review added unrelated-snapshot/role/match ACK
+regressions and fixed context-construction failure handling and explicit retry
+after failed loading. This does not add automatic cue retries.
+
+Edge 159 headless loaded and decoded the real assets through Vite and started
+music plus one effect with a running 48 kHz AudioContext. This used a CDP
+user-activation-marked evaluation, not a human-operated listening session or
+proof of autoplay/accessibility on every browser. Human speakers/headphones
+listening, in-game mix, physical-device checks and #26 live cue verification
+remain pending. No four-human audio playtest or deployment was performed.
