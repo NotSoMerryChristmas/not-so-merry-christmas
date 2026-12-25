@@ -38,7 +38,12 @@ createRoot(document.getElementById('root')!).render(
           audio.play('switch');
       }}
     >
-      <App store={store} createAdapter={createPhaserAdapter} />
+      <App
+        store={store}
+        createAdapter={(container, callbacks) =>
+          createPhaserAdapter(container, callbacks, sessionAudio.annotate)
+        }
+      />
     </div>
   </StrictMode>,
 );

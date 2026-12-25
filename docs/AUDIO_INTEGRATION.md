@@ -34,7 +34,10 @@ already handles move/place/lock; do not double-wrap those actions.
 Call `session.annotate()` only after a successful local Navigator guess placement
 or first valid path tile of a manual gesture. Never call on redraw, subsequent
 path points, snapshots or automatic lifecycle changes. No network event is needed.
-These pending controls/adapter notifications are not implemented by this task.
+The merged role controls now use the decorator for disable/removal. The client-only
+optional annotation callback is connected in main.tsx; it fires after a successful
+guess placement or the first successful path edit per gesture, never on redraw.
+No shared adapter interface or network event changes.
 On mute, call `session.cancelPending()` alongside playback mute; the included
 controls already do this, so unmuting cannot revive an earlier accepted action.
 
@@ -74,3 +77,13 @@ user-activation-marked evaluation, not a human-operated listening session or
 proof of autoplay/accessibility on every browser. Human speakers/headphones
 listening, in-game mix, physical-device checks and #26 live cue verification
 remain pending. No four-human audio playtest or deployment was performed.
+
+## Role-hook integration follow-up
+
+The #26 disable and removal requests are now connected without editing the
+files owned by pending PRs #53/#54. Token and authorized TrapId are passed through
+unchanged. ACK-only playback remains forbidden; existing authorized snapshot
+confirmation, mute and lifecycle cancellation apply. Focused tests cover wrapper
+routing and successful local annotation/first-path-tile notifications. Final
+four-human audio listening, live same-revision privacy/mix and #53/#54 UI
+verification remain pending. Earlier test counts above identify the prior baseline.
