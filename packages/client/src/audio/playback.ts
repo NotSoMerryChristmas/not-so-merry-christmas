@@ -97,6 +97,9 @@ export function createPlayback(makeContext = () => new AudioContext()) {
   return {
     play,
     mount() {
+      // Effect replay follows destroy(): begin a fresh, inactive-until-opt-in
+      // menu lifecycle instead of inheriting cleanup's silence policy.
+      if (!active) musicAllowed = true;
       active = true;
     },
     reset(allowMusic: boolean) {
@@ -120,6 +123,7 @@ export function createPlayback(makeContext = () => new AudioContext()) {
         gain.gain.value = muted ? 0 : volume;
         await context.resume();
         if (epoch !== generation || !active || muted) return;
+        const loadingContext = context;
         if (buffers.size !== cues.length && !abort) {
           abort = new AbortController();
           const signal = abort.signal;
@@ -129,9 +133,9 @@ export function createPlayback(makeContext = () => new AudioContext()) {
               if (!url) throw new Error('Missing audio asset');
               const response = await fetch(url, { signal });
               if (!response.ok) throw new Error('Audio unavailable');
-              const buffer = await context!.decodeAudioData(
-                await response.arrayBuffer(),
-              );
+              const bytes = await response.arrayBuffer();
+              if (epoch !== generation || !active) return;
+              const buffer = await loadingContext.decodeAudioData(bytes);
               if (epoch === generation && active) buffers.set(cue, buffer);
             }),
           );
@@ -169,8 +173,11 @@ export function createPlayback(makeContext = () => new AudioContext()) {
       buffers.clear();
       gain?.disconnect();
       gain = undefined;
-      void context?.close();
+      const retiringContext = context;
       context = undefined;
+      void retiringContext?.close().catch(() => {
+        /* Already closed/removed device. */
+      });
     },
   };
 }

@@ -16,6 +16,14 @@ the subsequent authorized snapshot are required. Missing/ambiguous confirmation
 is dropped; ACK alone does not play a cue. First snapshots and recovery are
 silent baselines. Results replace gameplay audio; cancellation is silent.
 
+Periodic server snapshots are volatile, not a delivery guarantee. A cooldown
+increase can be missed while transport is unwritable, or can decay below the
+previous value before receipt. The first subsequent snapshot consumes pending
+confirmation even when it does not confirm a cue. Dropping that sound is
+intentional; no ACK-only fallback, delayed inference, polling or retry is added.
+An accepted stale Operator selection and an effective disable use identical
+cooldown confirmation and relay sound, without detecting whether a trap was hit.
+
 ## #26 coordination boundary
 
 Use `session.action('disable', request)` for the exact original-token disable
@@ -38,7 +46,7 @@ constitute human listening or final issue #14/#20 validation.
 
 ## Verification for this implementation
 
-The full local suite passed 467 tests in 23 files, with typecheck, lint,
+The full local suite passed 468 tests in 24 files, with typecheck, lint,
 format and production client/server builds passing. The existing large-client
 chunk warning remains. All eleven WAV files are byte-identical to their Git
 baseline. Production static serving now permits `.wav` as `audio/wav`, retaining
@@ -47,6 +55,18 @@ SHA-256 comparisons also confirmed all eleven emitted production WAVs match the
 original source files. Final review added unrelated-snapshot/role/match ACK
 regressions and fixed context-construction failure handling and explicit retry
 after failed loading. This does not add automatic cue retries.
+
+The mounted browser test in `tooling/audio-strictmode.test.js` uses actual React
+DOM StrictMode and AudioControls with fake audio hardware/downloads. It reproduced
+missing music after effect setup/cleanup/setup before the fix. It verifies
+explicit activation, music, mute/unmute, accepted gameplay confirmation, locked
+silence, result audio and delayed old-context closure after singleton reuse.
+The browser-only fixture is not imported by production. It runs with installed
+Edge/Chrome/Chromium; environments without those browsers explicitly skip this
+test rather than establish mounted coverage. This is not a listening test.
+On the Windows verification host, temporary Edge profile removal reported EPERM
+after browser shutdown. The test reports that cleanup warning explicitly; a
+temporary test profile may remain. No permissions are changed to remove it.
 
 Edge 159 headless loaded and decoded the real assets through Vite and started
 music plus one effect with a running 48 kHz AudioContext. This used a CDP
