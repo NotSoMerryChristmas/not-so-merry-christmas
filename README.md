@@ -27,10 +27,11 @@ clients request actions and receive only role-authorized information.
 
 See [Visual Design](docs/VISUAL_DESIGN.md) for the approved references and
 [Contracts](docs/CONTRACTS.md) for target-versus-implementation differences.
-Approved initial playtesting values are 6 initial / 10 maximum traps; current
-constants remain 3/3. Selected-direction Operator disable and Saboteur trap removal
-are specified in the approved [contract migration](docs/CONTRACTS.md#approved-migration-contract--not-implemented), tracked in #34/#35 and not yet implemented. Current Operator
-behavior disables all in-range traps. This documentation changes no runtime code.
+Server/shared implements 6 initial / 10 maximum traps, selected-direction
+Operator disable with 5-second opaque scan tokens, and Saboteur trap removal.
+See the [contract migration](docs/CONTRACTS.md#approved-migration-contract).
+These are initial playtesting values. React controls and Phaser planning tools
+remain consumer integration work in #25/#26, not completed UI features.
 
 ## Local Development
 
@@ -69,7 +70,7 @@ TypeScript project references build shared declarations first; package root
 directories and ESLint import restrictions prevent crossing application internals.
 Shared must not depend on either application. The shared gameplay contract baseline
 is defined in `packages/shared/src` and [CONTRACTS.md](docs/CONTRACTS.md);
-current server mechanics exist, while the documented target migrations remain pending.
+server/shared migration is implemented; live UI, planning tools and visual integration remain pending.
 
 CI runs the same four checks for pull requests and pushes to `main` in one
 standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
@@ -123,7 +124,7 @@ npx --yes pnpm@10.34.10 --filter @nsmc/server dev
 This uses the existing Vite tooling to bundle the server/shared TypeScript, then
 starts Node at `http://127.0.0.1:3001`. Stop with Ctrl+C; restart after edits.
 Set `PORT` in your shell to use another port. No browser UI or health page exists
-yet. The server supports room/start, movement and all three four-player abilities;
+yet. The server supports room/start, movement and all four four-player abilities;
 use the exact ACK/event contracts in docs/CONTRACTS.md. See the
 [server notes](packages/server/README.md) for map format, initialization and
 departure behavior. Server movement/projections and trap/gift transitions are available;

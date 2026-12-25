@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { ErrorCode, Position } from '@nsmc/shared';
+import type { ErrorCode, Position, TrapDirection } from '@nsmc/shared';
 import type { CanonicalMatch } from './match.js';
 import { finishMatch, reachablePaths } from './match.js';
+import { purgeScans, trapDirection } from './operator-scans.js';
 
 export type Ability =
-  | { kind: 'disable' }
+  | { kind: 'disable'; direction: TrapDirection; scanToken: string }
+  | { kind: 'remove-trap'; trapId: string }
   | { kind: 'place-trap'; position: Position }
   | { kind: 'lock-door'; doorId: string };
 const key = ({ x, y }: Position) => `${x},${y}`;
@@ -28,6 +30,7 @@ export function useAbility(
   ability: Ability,
   now: number,
 ): { error?: ErrorCode; result?: ReturnType<typeof finishMatch> } {
+  if (ability.kind === 'disable') purgeScans(match, now);
   if (match.result) return { error: 'WRONG_PHASE' };
   if (now >= match.deadline)
     return { error: 'WRONG_PHASE', result: finishMatch(match, 'time_expired') };
@@ -35,6 +38,12 @@ export function useAbility(
   if (match.roles.get(playerId) !== required) return { error: 'FORBIDDEN' };
   if (required === 'operator' && now < match.lockdownUntil)
     return { error: 'LOCKDOWN' };
+  if (ability.kind === 'remove-trap') {
+    const index = match.traps.findIndex((trap) => trap.id === ability.trapId);
+    if (index < 0) return { error: 'ACTION_REJECTED' };
+    match.traps.splice(index, 1);
+    return {};
+  }
   const readyAt =
     ability.kind === 'disable'
       ? match.operatorReadyAt
@@ -43,16 +52,28 @@ export function useAbility(
         : match.doorLockReadyAt;
   if (now < readyAt) return { error: 'COOLDOWN' };
   if (ability.kind === 'disable') {
-    for (const trap of match.traps) {
+    const scan = match.operatorScans.get(ability.scanToken);
+    const trapId = scan?.targets.get(ability.direction);
+    if (!scan || scan.playerId !== playerId || !trapId)
+      return { error: 'ACTION_REJECTED' };
+    match.operatorScans.delete(ability.scanToken);
+    const trap = match.traps.find((trap) => trap.id === trapId);
+    if (
+      trap &&
+      scan.thief.x === match.thief.x &&
+      scan.thief.y === match.thief.y &&
+      (trap.disabledUntil ?? 0) <= now
+    ) {
       const distance = Math.max(
         Math.abs(trap.x - match.thief.x),
         Math.abs(trap.y - match.thief.y),
       );
-      if (distance > 0 && distance <= match.balance.operatorRangeTiles)
-        trap.disabledUntil = Math.max(
-          trap.disabledUntil ?? 0,
-          now + match.balance.operatorDisableDurationMs,
-        );
+      if (
+        distance > 0 &&
+        distance <= match.balance.operatorRangeTiles &&
+        trapDirection(match.thief, trap) === ability.direction
+      )
+        trap.disabledUntil = now + match.balance.operatorDisableDurationMs;
     }
     match.operatorReadyAt = now + match.balance.operatorDisableCooldownMs;
     return {};

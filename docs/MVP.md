@@ -25,16 +25,16 @@ are post-hackathon possibilities, not release requirements or blockers.
 ## Current baseline and implementation gaps
 
 Approved targets are not claims of completion. Server room/match mechanics,
-movement/projections, abilities, lockdown and results exist. Current defaults
-remain 3 initial / 3 maximum traps; Operator disables all in-range traps and the
-wire protocol has no trap removal or selected-direction request. Existing Phaser
+movement/projections, abilities, lockdown and results exist. Server/shared
+implements 6 initial / 10 maximum traps, scan-token-bound single-target Operator
+disable and trap removal. Existing Phaser
 development rendering is angled, not the approved top-down target. Navigator
 planning tools and final role UI are not claimed complete.
 
-See [Contracts](CONTRACTS.md) for the unchanged implemented baseline and exact
-approved migration. Documentation/review #34 precedes coordinated server/shared
-implementation #35; client migration and visual tools remain #25/#26 work. This
-documentation changes no code, constants, map or live protocol.
+See [Contracts](CONTRACTS.md) for the exact implemented server/shared migration
+#35 following #34. Client controls and visual tools remain #25/#26 work. Shared
+adapter declarations do not prove those features work; deploy matching revisions
+and restart rooms/reload clients for the breaking Operator request change.
 
 ## Delivery and readiness
 

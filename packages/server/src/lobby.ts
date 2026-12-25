@@ -50,6 +50,16 @@ const placeRequest = leaveRequest.extend({
   position: z.strictObject({ x: coordinate, y: coordinate }),
 });
 const lockRequest = leaveRequest.extend({ doorId: z.string().min(1).max(64) });
+const opaqueId = z
+  .string()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+const disableRequest = leaveRequest.extend({
+  direction: z.enum(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']),
+  scanToken: opaqueId,
+});
+const removeRequest = leaveRequest.extend({ trapId: opaqueId });
 const scheduleSnapshots = (tick: () => void) => {
   const timer = setInterval(tick, FOUR_PLAYER_RULES.snapshotIntervalMs);
   return () => clearInterval(timer);
@@ -80,6 +90,7 @@ export function createLobbyServer(
   const snapshotStops = new Map<string, () => void>();
   const deadlineStops = new Map<string, () => void>();
   function stopSnapshots(code: string) {
+    matches.get(code)?.operatorScans.clear();
     snapshotStops.get(code)?.();
     snapshotStops.delete(code);
     deadlineStops.get(code)?.();
@@ -187,6 +198,7 @@ export function createLobbyServer(
       'thief:move',
       'operator:disable',
       'saboteur:place-trap',
+      'saboteur:remove-trap',
       'saboteur:lock-door',
     ] as const) {
       socket.on(event, (...args: unknown[]) => {
@@ -233,11 +245,15 @@ export function createLobbyServer(
               ? joinRequest
               : event === 'thief:move'
                 ? moveRequest
-                : event === 'saboteur:place-trap'
-                  ? placeRequest
-                  : event === 'saboteur:lock-door'
-                    ? lockRequest
-                    : leaveRequest;
+                : event === 'operator:disable'
+                  ? disableRequest
+                  : event === 'saboteur:remove-trap'
+                    ? removeRequest
+                    : event === 'saboteur:place-trap'
+                      ? placeRequest
+                      : event === 'saboteur:lock-door'
+                        ? lockRequest
+                        : leaveRequest;
         const result = schema.safeParse(payload);
         if (!result.success) {
           fail('INVALID_REQUEST');
@@ -247,6 +263,7 @@ export function createLobbyServer(
           event === 'thief:move' ||
           event === 'operator:disable' ||
           event === 'saboteur:place-trap' ||
+          event === 'saboteur:remove-trap' ||
           event === 'saboteur:lock-door'
         ) {
           const code = memberships.get(socket.id);
@@ -264,17 +281,30 @@ export function createLobbyServer(
             .find((member) => member.socketId === socket.id)!;
           const action: Ability =
             event === 'operator:disable'
-              ? { kind: 'disable' }
-              : event === 'saboteur:place-trap'
+              ? {
+                  kind: 'disable',
+                  direction: (result.data as z.infer<typeof disableRequest>)
+                    .direction,
+                  scanToken: (result.data as z.infer<typeof disableRequest>)
+                    .scanToken,
+                }
+              : event === 'saboteur:remove-trap'
                 ? {
-                    kind: 'place-trap',
-                    position: (result.data as z.infer<typeof placeRequest>)
-                      .position,
+                    kind: 'remove-trap',
+                    trapId: (result.data as z.infer<typeof removeRequest>)
+                      .trapId,
                   }
-                : {
-                    kind: 'lock-door',
-                    doorId: (result.data as z.infer<typeof lockRequest>).doorId,
-                  };
+                : event === 'saboteur:place-trap'
+                  ? {
+                      kind: 'place-trap',
+                      position: (result.data as z.infer<typeof placeRequest>)
+                        .position,
+                    }
+                  : {
+                      kind: 'lock-door',
+                      doorId: (result.data as z.infer<typeof lockRequest>)
+                        .doorId,
+                    };
           const outcome =
             event === 'thief:move'
               ? moveThief(
@@ -319,13 +349,13 @@ export function createLobbyServer(
               now(),
               matchOptions,
             );
-            snapshots = members.map((member) =>
-              initialState(prepared, member.playerId),
-            );
-            // Initialization work must not consume the playable match duration.
+            // Initialization work must not consume the playable match duration or backdate initial tokens.
             prepared.startedAt = now();
             prepared.deadline =
               prepared.startedAt + prepared.balance.matchDurationMs;
+            snapshots = members.map((member) =>
+              initialState(prepared, member.playerId),
+            );
           } catch {
             fail('INTERNAL_ERROR');
             return;

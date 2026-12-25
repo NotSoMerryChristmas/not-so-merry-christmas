@@ -3,7 +3,9 @@ import {
   DEFAULT_BALANCE,
   FOUR_PLAYER_RULES,
   type ActionAck,
-  type ActionRequest,
+  type OperatorDisableRequest,
+  type RemoveTrapRequest,
+  type PhaserCallbacks,
   type Acknowledge,
   type ActiveMatchState,
   type ClientToServerEvents,
@@ -80,6 +82,7 @@ describe('every active role envelope', () => {
       | 'doors'
       | 'trapPlacementCooldownMs'
       | 'doorLockCooldownMs'
+      | 'maxTraps'
     >();
     expectTypeOf<
       Omit<ActiveFor<'saboteur'>, 'view'> & { view: OperatorView }
@@ -126,7 +129,7 @@ describe('compile-time wire boundaries', () => {
       'kind' | 'map' | 'gift'
     >();
     expectTypeOf<keyof OperatorView>().toEqualTypeOf<
-      'kind' | 'trapDirections' | 'abilityCooldownMs'
+      'kind' | 'trapDirections' | 'abilityCooldownMs' | 'scanToken'
     >();
     expectTypeOf<LockedMatchState['role']>().toEqualTypeOf<
       'thief' | 'navigator' | 'operator'
@@ -166,6 +169,7 @@ describe('compile-time wire boundaries', () => {
       | 'thief:move'
       | 'operator:disable'
       | 'saboteur:place-trap'
+      | 'saboteur:remove-trap'
       | 'saboteur:lock-door'
     >();
     expectTypeOf<keyof ServerToClientEvents>().toEqualTypeOf<
@@ -186,7 +190,7 @@ describe('compile-time wire boundaries', () => {
     >().toEqualTypeOf<[request: MoveRequest, ack: Acknowledge]>();
     expectTypeOf<
       Parameters<ClientToServerEvents['operator:disable']>
-    >().toEqualTypeOf<[request: ActionRequest, ack: Acknowledge]>();
+    >().toEqualTypeOf<[request: OperatorDisableRequest, ack: Acknowledge]>();
     expectTypeOf<
       Parameters<ServerToClientEvents['match:state']>
     >().toEqualTypeOf<[payload: MatchState]>();
@@ -220,4 +224,45 @@ test('represents a static authorized map without private runtime fields', () => 
   const encoded = JSON.parse(JSON.stringify(map)) as MapDto;
   expect(encoded.tiles[1]?.[1]).toBe('door');
   expect(encoded.doors[0]).toEqual({ id: 'fixture-door', x: 1, y: 1 });
+});
+
+test('migration has exact request and local adapter boundaries', () => {
+  expect(DEFAULT_BALANCE.initialTrapCount).toBe(6);
+  expect(DEFAULT_BALANCE.maxTraps).toBe(10);
+  expect(FOUR_PLAYER_RULES.operatorScanTtlMs).toBe(5000);
+  expect(FOUR_PLAYER_RULES.operatorScanCacheLimit).toBe(51);
+  expectTypeOf<keyof OperatorDisableRequest>().toEqualTypeOf<
+    'requestId' | 'direction' | 'scanToken'
+  >();
+  expectTypeOf<keyof RemoveTrapRequest>().toEqualTypeOf<
+    'requestId' | 'trapId'
+  >();
+  expectTypeOf<
+    Parameters<ClientToServerEvents['saboteur:remove-trap']>
+  >().toEqualTypeOf<[request: RemoveTrapRequest, ack: Acknowledge]>();
+  expectTypeOf<Parameters<PhaserCallbacks['onRemoveTrap']>>().toEqualTypeOf<
+    [trapId: string]
+  >();
+  expectTypeOf<keyof PhaserAdapter>().toEqualTypeOf<
+    | 'setView'
+    | 'destroy'
+    | 'setNavigatorTool'
+    | 'clearNavigatorGuess'
+    | 'clearNavigatorPath'
+  >();
+  expectTypeOf<Parameters<PhaserAdapter['setNavigatorTool']>>().toEqualTypeOf<
+    [tool: 'guess' | 'path' | null]
+  >();
+  expectTypeOf<
+    Parameters<PhaserAdapter['clearNavigatorGuess']>
+  >().toEqualTypeOf<[]>();
+  expectTypeOf<Parameters<PhaserAdapter['clearNavigatorPath']>>().toEqualTypeOf<
+    []
+  >();
+  expectTypeOf<{ requestId: number }>().not.toExtend<OperatorDisableRequest>();
+  expectTypeOf<{
+    requestId: number;
+    direction: 'north';
+    scanToken: string;
+  }>().not.toExtend<OperatorDisableRequest>();
 });

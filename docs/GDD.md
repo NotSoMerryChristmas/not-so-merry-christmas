@@ -61,11 +61,10 @@ post-hackathon possibilities only; none is an active requirement or release gate
 - Detects traps near the Thief and receives directional information.
 - Approved target: an eight-direction proximity scanner, select one detected
   direction and disable the selected trap for 5 seconds, with 10-second cooldown.
-- Current implementation instead disables all in-range installed traps. The
-  [approved migration](CONTRACTS.md#approved-migration-contract--not-implemented)
-  defines original-selection scan tokens valid for 5 seconds, no retargeting and
-  successful no-effect cooldown consumption for stale targets (subject to
-  playtesting). Implementation is pending in #35 after contract review #34.
+- The server/shared [contract](CONTRACTS.md#approved-migration-contract) uses
+  original-selection scan tokens valid for 5 seconds, no retargeting and successful
+  no-effect cooldown consumption for stale targets (subject to playtesting).
+  Selection/expiry UI remains consumer integration work.
 - Does not have access to the complete maze.
 
 ### Saboteur
@@ -79,7 +78,7 @@ post-hackathon possibilities only; none is an active requirement or release gate
 - Approved controls include trap placement, trap removal and door locking, with
   capacity/cooldown indicators. Approved removal accepts active, disabled and
   initial traps with no removal cooldown and no placement cooldown refund;
-  implementation is pending. Placement cooldown is 10 seconds and door
+  server/shared implementation is present; UI integration remains pending. Placement cooldown is 10 seconds and door
   lock duration/cooldown are 5/15 seconds.
 
 ## 5. Penalty system (confirmed)
@@ -100,11 +99,11 @@ the hackathon game. Existing consumed-trap and safe-route protections remain.
 
 ## 7. Provisional balancing values
 
-| Parameter               | Initial proposal | Status                                                                      |
-| ----------------------- | ---------------- | --------------------------------------------------------------------------- |
-| Match duration          | 10 minutes       | Subject to playtesting                                                      |
-| Thief movement cooldown | 1 second         | Proposed initial value; subject to playtesting                              |
-| Initial / maximum traps | 6 / 10           | Approved initial playtesting values; subject to balancing; code still 3 / 3 |
+| Parameter               | Initial proposal | Status                                                         |
+| ----------------------- | ---------------- | -------------------------------------------------------------- |
+| Match duration          | 10 minutes       | Subject to playtesting                                         |
+| Thief movement cooldown | 1 second         | Proposed initial value; subject to playtesting                 |
+| Initial / maximum traps | 6 / 10           | Implemented initial playtesting defaults; subject to balancing |
 
 The 10-second lockdown is an established rule, not a provisional balancing value.
 Current implementation defaults are centralized in
@@ -120,16 +119,14 @@ These defaults resolve the corresponding four-player questions:
 
 - One server-private authored 21x21 wall-heavy map, valid random spawn and finite
   initial trap placement preserving a safe route. Existing implementation uses
-  three initial traps; the approved target starts with six and permits ten total.
-  Validate sufficient spawn/trap pools before that future configuration migration.
+  six initial traps and permits ten installed traps. Initializer tests verify
+  protected neighborhoods, sufficient pools and reserved safe routes.
 - No wall occlusion inside the immediate 3x3 Thief view. Only local blocked or
   walkable cells are shown; no remembered map or global coordinates.
 - External voice communication; no accounts, in-game chat or reconnect recovery.
-- Current Operator protocol detects neighboring active traps directionally and
-  disables all in-range installed traps. Empty use currently consumes cooldown
-  and reveals no affected count. The approved migration in CONTRACTS.md defines
-  selected-direction validation and stale-selection behavior; do not send the
-  new payload until the coordinated implementation is available.
+- Operator detects neighboring active traps directionally and disables only the
+  original selected target. CONTRACTS.md defines scan expiry and safe stale-target
+  behavior; old requestId-only payloads are invalid. No affected count is revealed.
 - Saboteur places traps and temporarily locks doors under server validation.
   Initial placement reserves a trap-free route; later placements/locks must
   preserve a trap-free route from the Thief to the gift.
