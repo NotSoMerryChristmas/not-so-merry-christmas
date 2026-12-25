@@ -75,6 +75,11 @@ export function createMockRoomClient(delayMs = 700): RoomClient {
       );
       return { ok: true };
     },
+    // The mock covers menu and lobby only; it never starts a match.
+    startMatch: async () => ({ ok: false, code: 'ACTION_REJECTED' }),
+    move: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
+    placeTrap: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
+    lockDoor: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

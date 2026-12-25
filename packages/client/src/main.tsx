@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
+import { createPhaserAdapter } from './factory/adapter.js';
 import { createSocketRoomClient } from './room/socketClient.js';
 import { createRoomStore } from './room/store.js';
 import './styles.css';
@@ -11,6 +12,6 @@ const store = createRoomStore(createSocketRoomClient());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App store={store} />
+    <App store={store} createAdapter={createPhaserAdapter} />
   </StrictMode>,
 );

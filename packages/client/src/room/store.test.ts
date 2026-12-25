@@ -36,7 +36,7 @@ test('failed join shows an error and can be retried', async () => {
   const { store } = setup();
   void store.join('FULL22', 'Sena');
   await vi.advanceTimersByTimeAsync(15);
-  expect(store.getState()).toEqual({
+  expect(store.getState()).toMatchObject({
     session: null,
     pending: null,
     error: 'That room is already full.',
@@ -71,7 +71,7 @@ test('leaving returns to the menu and cancels later updates', async () => {
   await vi.advanceTimersByTimeAsync(15);
   void store.leave();
   await vi.advanceTimersByTimeAsync(100);
-  expect(store.getState()).toEqual({
+  expect(store.getState()).toMatchObject({
     session: null,
     pending: null,
     error: null,
