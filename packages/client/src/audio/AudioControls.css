@@ -1,0 +1,51 @@
+.audio-settings {
+  box-sizing: border-box;
+  width: min(18rem, 100%);
+  margin: 0 0 0 auto;
+  padding: 0.5rem;
+  color: #f1dfb9;
+  font-family: monospace;
+}
+.audio-settings details {
+  border: 2px solid #d8b36d;
+  background: #101d24;
+  box-shadow: inset 0 0 0 2px #283b38;
+}
+.audio-settings summary {
+  padding: 0.65rem;
+  cursor: pointer;
+  text-align: right;
+  font-weight: bold;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+}
+.audio-settings-panel {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.65rem;
+  border-top: 1px solid #d8b36d;
+  background: #283b38;
+}
+.audio-settings button {
+  margin: 0;
+  min-height: 2.75rem;
+  border: 1px solid #d8b36d;
+  border-radius: 0;
+  background: #843335;
+  color: #f1dfb9;
+  font: inherit;
+  cursor: pointer;
+}
+.audio-settings label {
+  display: grid;
+  gap: 0.4rem;
+}
+.audio-settings input {
+  width: 100%;
+  min-width: 0;
+  accent-color: #d8b36d;
+}
+.audio-settings :is(summary, button, input):focus-visible {
+  outline: 3px solid #f1dfb9;
+  outline-offset: 3px;
+}

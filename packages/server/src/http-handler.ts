@@ -22,6 +22,7 @@ const CONTENT_TYPES = new Map<string, string>([
   ['.woff', 'font/woff'],
   ['.woff2', 'font/woff2'],
   ['.wasm', 'application/wasm'],
+  ['.wav', 'audio/wav'],
 ]);
 
 const HTML_CSP =
