@@ -30,6 +30,8 @@ export function createSocketRoomClient(
   let socket: RoomSocket | null = null;
   let lastRequestId = 0;
   let inRoom = false;
+  // A create/join ACK succeeded but room:joined has not arrived yet.
+  let awaitingRoom = false;
 
   const emit = (event: RoomEvent) =>
     listeners.forEach((listener) => listener(event));
@@ -38,8 +40,9 @@ export function createSocketRoomClient(
     if (socket !== current) return;
     current.removeAllListeners();
     socket = null;
-    const notify = inRoom || unanswered.size > 0;
+    const notify = inRoom || awaitingRoom || unanswered.size > 0;
     inRoom = false;
+    awaitingRoom = false;
     // Requests without an ACK will never get one; settle them as failures.
     // Each settle removes itself from the set.
     [...unanswered].forEach((settle) =>
@@ -56,6 +59,7 @@ export function createSocketRoomClient(
     lastRequestId = 0;
     current.on('room:joined', (payload) => {
       inRoom = true;
+      awaitingRoom = false;
       emit({ type: 'joined', payload });
     });
     current.on('lobby:state', (payload) => emit({ type: 'lobby', payload }));
@@ -65,6 +69,7 @@ export function createSocketRoomClient(
     );
     current.on('room:closed', (payload) => {
       inRoom = false;
+      awaitingRoom = false;
       emit({ type: 'closed', payload });
     });
     current.on('disconnect', () => lost(current));
@@ -78,6 +83,7 @@ export function createSocketRoomClient(
       requestId: number,
       ack: (response: ActionAck) => void,
     ) => void,
+    entersRoom = false,
   ): Promise<RoomResult> {
     const current = open();
     const requestId = ++lastRequestId;
@@ -87,20 +93,27 @@ export function createSocketRoomClient(
         if (unanswered.delete(settle)) resolve(result);
       };
       unanswered.add(settle);
-      dispatch(current, requestId, (response) =>
-        settle(response.ok ? { ok: true } : { ok: false, code: response.code }),
-      );
+      dispatch(current, requestId, (response) => {
+        // Set synchronously so a disconnect right after the ACK still reports.
+        if (response.ok && entersRoom && socket === current && !inRoom)
+          awaitingRoom = true;
+        settle(response.ok ? { ok: true } : { ok: false, code: response.code });
+      });
     });
   }
 
   return {
     createRoom: (displayName) =>
-      send((current, requestId, ack) =>
-        current.emit('room:create', { requestId, displayName }, ack),
+      send(
+        (current, requestId, ack) =>
+          current.emit('room:create', { requestId, displayName }, ack),
+        true,
       ),
     joinRoom: (roomCode, displayName) =>
-      send((current, requestId, ack) =>
-        current.emit('room:join', { requestId, roomCode, displayName }, ack),
+      send(
+        (current, requestId, ack) =>
+          current.emit('room:join', { requestId, roomCode, displayName }, ack),
+        true,
       ),
     leaveRoom: () =>
       send((current, requestId, ack) =>

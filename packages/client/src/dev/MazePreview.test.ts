@@ -1,3 +1,10 @@
+import { loadTextures, type Textures } from '../factory/textures.js';
+vi.mock('../factory/textures.js', () => ({
+  loadTextures: vi.fn((ready: (t: Textures) => void) => {
+    ready({} as Textures);
+    return vi.fn();
+  }),
+}));
 import { afterEach, expect, test, vi } from 'vitest';
 import { createPhaserAdapter } from '../factory/adapter.js';
 import { fixture } from './maze.js';
@@ -22,7 +29,23 @@ vi.mock('phaser', () => ({
         off: (_: string, fn: () => void) => frames.delete(fn),
       };
       destroy = destroy;
-      constructor({ scene }: { scene: new () => { create(): void } }) {
+      constructor({
+        scene,
+        canvas,
+        width,
+        height,
+      }: {
+        scene: new () => { create(): void };
+        canvas: HTMLCanvasElement;
+        width: number;
+        height: number;
+      }) {
+        canvas.width = width;
+        canvas.height = height;
+        this.scale.resize = vi.fn((w: number, h: number) => {
+          canvas.width = w;
+          canvas.height = h;
+        });
         Object.assign(new scene(), {
           game: this,
           events: { once: vi.fn() },
@@ -53,6 +76,7 @@ function setup() {
     resetTransform: vi.fn(),
     clearRect: vi.fn(),
     translate: vi.fn(),
+    setTransform: vi.fn(),
     fillRect: vi.fn(),
   };
   const canvas = Object.assign(new EventTarget(), {
@@ -75,7 +99,8 @@ function setup() {
     onPlaceTrap: vi.fn(),
     onRemoveTrap: vi.fn(),
   };
-  const mount = () => createPhaserAdapter({} as HTMLElement, callbacks);
+  const mount = () =>
+    createPhaserAdapter({ style: { overflow: '' } } as HTMLElement, callbacks);
   const press = (x: number, y: number, options: Partial<PointerEvent> = {}) => {
     const point = {
       clientX: 10 + 50 * x + 25,
@@ -260,10 +285,12 @@ test('early cleanup, replacement, synchronous clear and repeated teardown', () =
       thief,
       expect.any(Number),
       0,
+      expect.any(Object),
+      'right',
     );
     context.clearRect.mockClear();
     adapter.setView(null);
-    expect(context.clearRect).toHaveBeenCalledWith(0, 0, 96, 96);
+    expect(context.clearRect).toHaveBeenCalledWith(0, 0, 192, 192);
     expect(canvas.style.visibility).toBe('hidden');
     vi.mocked(paint).mockClear();
     frames.forEach((draw) => draw());
@@ -278,4 +305,65 @@ test('early cleanup, replacement, synchronous clear and repeated teardown', () =
   }
   for (const callback of Object.values(callbacks))
     expect(callback).not.toHaveBeenCalled();
+});
+
+test.each(['null', 'role-change', 'destroy'])(
+  'late texture readiness respects %s and never restores stale views',
+  (mode) => {
+    let ready!: (textures: Textures) => void;
+    const cancel = vi.fn();
+    vi.mocked(loadTextures).mockImplementationOnce((fn) => {
+      ready = fn;
+      return cancel;
+    });
+    const { mount, boot, canvas } = setup();
+    const adapter = mount();
+    boot();
+    adapter.setView(fixture('saboteur', false));
+    expect(paint).not.toHaveBeenCalled();
+    if (mode === 'destroy') adapter.destroy();
+    else adapter.setView(mode === 'null' ? null : fixture('navigator', false));
+    ready({} as Textures);
+    if (mode === 'role-change')
+      expect(vi.mocked(paint).mock.calls.at(-1)![1].kind).toBe('navigator');
+    else {
+      expect(paint).not.toHaveBeenCalled();
+      expect(canvas.style.visibility).toBe('hidden');
+    }
+    adapter.destroy();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  },
+);
+test('reduced motion uses idle texture frame and a double-resolution backing buffer', () => {
+  const { mount, boot, canvas } = setup();
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+  const adapter = mount();
+  boot();
+  adapter.setView(fixture('thief', false));
+  adapter.setView(fixture('thief', true));
+  expect(canvas.width).toBe(192);
+  expect(canvas.height).toBe(192);
+  expect(vi.mocked(paint).mock.calls.at(-1)![3]).toBe(0);
+  adapter.destroy();
+});
+
+test('Thief input-facing persists through vertical input and resets on null', () => {
+  const { mount, boot, press } = setup();
+  const adapter = mount();
+  boot();
+  const v = fixture('thief', false);
+  if (v?.kind !== 'thief') throw Error();
+  const clear = {
+    ...v,
+    cells: v.cells.map((c) => ({ ...c, terrain: 'walkable' as const })),
+  };
+  adapter.setView(clear);
+  press(1, 3);
+  expect(vi.mocked(paint).mock.calls.at(-1)![5]).toBe('left');
+  press(4, 1);
+  expect(vi.mocked(paint).mock.calls.at(-1)![5]).toBe('left');
+  adapter.setView(null);
+  adapter.setView(clear);
+  expect(vi.mocked(paint).mock.calls.at(-1)![5]).toBe('right');
+  adapter.destroy();
 });
