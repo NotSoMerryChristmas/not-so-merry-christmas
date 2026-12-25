@@ -27,9 +27,8 @@ are post-hackathon possibilities, not release requirements or blockers.
 Approved targets are not claims of completion. Server room/match mechanics,
 movement/projections, abilities, lockdown and results exist. Server/shared
 implements 6 initial / 10 maximum traps, scan-token-bound single-target Operator
-disable and trap removal. Existing Phaser
-development rendering is angled, not the approved top-down target. Navigator
-planning tools and final role UI are not claimed complete.
+disable and trap removal. The Phaser preview supports top-down rendering and
+local Navigator planning. Live role UI integration remains pending.
 
 See [Contracts](CONTRACTS.md) for the exact implemented server/shared migration
 #35 following #34. Client controls and visual tools remain #25/#26 work. Shared
