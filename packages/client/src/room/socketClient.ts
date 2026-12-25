@@ -59,6 +59,10 @@ export function createSocketRoomClient(
       emit({ type: 'joined', payload });
     });
     current.on('lobby:state', (payload) => emit({ type: 'lobby', payload }));
+    current.on('match:state', (payload) => emit({ type: 'match', payload }));
+    current.on('match:finished', (payload) =>
+      emit({ type: 'finished', payload }),
+    );
     current.on('room:closed', (payload) => {
       inRoom = false;
       emit({ type: 'closed', payload });
@@ -101,6 +105,26 @@ export function createSocketRoomClient(
     leaveRoom: () =>
       send((current, requestId, ack) =>
         current.emit('room:leave', { requestId }, ack),
+      ),
+    startMatch: () =>
+      send((current, requestId, ack) =>
+        current.emit('match:start', { requestId }, ack),
+      ),
+    move: (direction) =>
+      send((current, requestId, ack) =>
+        current.emit('thief:move', { requestId, direction }, ack),
+      ),
+    placeTrap: (position) =>
+      send((current, requestId, ack) =>
+        current.emit(
+          'saboteur:place-trap',
+          { requestId, position: { x: position.x, y: position.y } },
+          ack,
+        ),
+      ),
+    lockDoor: (doorId) =>
+      send((current, requestId, ack) =>
+        current.emit('saboteur:lock-door', { requestId, doorId }, ack),
       ),
     subscribe(listener) {
       listeners.add(listener);

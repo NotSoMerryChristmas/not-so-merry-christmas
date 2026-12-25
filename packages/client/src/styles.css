@@ -142,3 +142,86 @@ aside {
   opacity: 0.75;
   text-align: center;
 }
+main.wide {
+  width: min(100%, 48rem);
+}
+.hint {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+.timer strong {
+  font-family: ui-monospace, monospace;
+  font-size: 1.25rem;
+}
+.lockdown {
+  padding: 0.75rem;
+  border: 1px solid #ffd966;
+  border-radius: 8px;
+  background: #4a3b12;
+}
+.map {
+  min-height: 16rem;
+  border: 1px solid #c9a24b66;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.map-pending {
+  padding: 1rem;
+  border: 1px dashed #c9a24b66;
+  border-radius: 8px;
+  text-align: center;
+}
+.panel {
+  display: grid;
+  gap: 0.5rem;
+}
+.panel p {
+  margin: 0;
+}
+.moves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 6rem));
+  grid-template-areas: '. north .' 'west . east' '. south .';
+  gap: 0.25rem;
+  justify-content: center;
+}
+.move-north {
+  grid-area: north;
+}
+.move-west {
+  grid-area: west;
+}
+.move-east {
+  grid-area: east;
+}
+.move-south {
+  grid-area: south;
+}
+.scanner {
+  display: grid;
+  grid-template-columns: repeat(3, 3rem);
+  gap: 0.25rem;
+  justify-content: center;
+  text-align: center;
+}
+.scanner span {
+  padding: 0.6rem 0;
+  border: 1px solid #ffffff33;
+  border-radius: 6px;
+  font-family: ui-monospace, monospace;
+}
+.scanner .hit {
+  border-color: #ff9a9a;
+  background: #b3202e;
+  font-weight: 700;
+}
+.scanner .center {
+  border-style: dashed;
+  font-size: 0.75rem;
+}
+button.small {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+}

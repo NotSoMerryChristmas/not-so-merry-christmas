@@ -1,19 +1,55 @@
-import { FOUR_PLAYER_RULES, type RoomJoined } from '@nsmc/shared';
+import {
+  FOUR_PLAYER_RULES,
+  type Direction,
+  type DoorId,
+  type ErrorCode,
+  type MatchFinished,
+  type MatchState,
+  type Position,
+  type Role,
+  type RoomJoined,
+} from '@nsmc/shared';
 import type { RoomClient, RoomResult } from './client.js';
-import { errorMessage } from './messages.js';
+import {
+  actionErrorMessage,
+  errorMessage,
+  startErrorMessage,
+} from './messages.js';
 
-export type Pending = 'create' | 'join' | 'leave' | null;
+export type Pending = 'create' | 'join' | 'leave' | 'start' | null;
 
 export interface RoomState {
-  /** null means the main menu; otherwise the lobby. */
+  /** null means the main menu; otherwise lobby, match or result. */
   readonly session: RoomJoined | null;
+  /** Latest snapshot, always replaced whole; null outside a playing match. */
+  readonly match: MatchState | null;
+  /** Own role in the current or just finished match. */
+  readonly role: Role | null;
+  readonly result: MatchFinished | null;
   readonly pending: Pending;
   readonly error: string | null;
+  /** Message for the last rejected gameplay action. */
+  readonly actionError: string | null;
 }
 
+type Action = 'move' | 'place-trap' | 'lock-door';
+
+const initial: RoomState = {
+  session: null,
+  match: null,
+  role: null,
+  result: null,
+  pending: null,
+  error: null,
+  actionError: null,
+};
+
 export function createRoomStore(client: RoomClient) {
-  let state: RoomState = { session: null, pending: null, error: null };
+  let state: RoomState = initial;
   const listeners = new Set<() => void>();
+  // One request per action kind in flight, so held keys cannot flood the
+  // server's per-connection request limit. Not an authority on cooldowns.
+  const inFlight = new Set<Action>();
 
   function set(patch: Partial<RoomState>) {
     state = { ...state, ...patch };
@@ -23,24 +59,40 @@ export function createRoomStore(client: RoomClient) {
   client.subscribe((event) => {
     switch (event.type) {
       case 'joined':
-        set({ session: event.payload, pending: null, error: null });
+        set({ ...initial, session: event.payload });
         break;
       case 'lobby':
-        if (state.session)
+        if (state.session && !state.match && !state.result)
           set({ session: { ...state.session, lobby: event.payload } });
         break;
-      case 'closed':
+      case 'match':
+        if (!state.session || state.result) break;
+        // Full replacement: a locked snapshot never keeps the previous view.
         set({
-          session: null,
-          pending: null,
-          error:
-            event.payload.reason === 'player_disconnected'
-              ? 'The room closed because a player disconnected.'
-              : null,
+          match: event.payload,
+          role: event.payload.role,
+          pending: state.pending === 'start' ? null : state.pending,
+          error: state.pending === 'start' ? null : state.error,
         });
         break;
+      case 'finished':
+        if (!state.session) break;
+        set({ match: null, result: event.payload, actionError: null });
+        break;
+      case 'closed': {
+        const leftByChoice = state.pending === 'leave';
+        let error: string | null = null;
+        if (event.payload.reason === 'player_disconnected')
+          error = 'The room closed because a player disconnected.';
+        else if (!leftByChoice && state.match)
+          error = 'The match ended because a player left.';
+        inFlight.clear();
+        set({ ...initial, error });
+        break;
+      }
       case 'disconnected':
-        set({ session: null, pending: null, error: 'Connection lost.' });
+        inFlight.clear();
+        set({ ...initial, error: 'Connection lost.' });
         break;
     }
   });
@@ -48,6 +100,7 @@ export function createRoomStore(client: RoomClient) {
   async function run(
     pending: Exclude<Pending, null>,
     request: () => Promise<RoomResult>,
+    message: (code: ErrorCode) => string = errorMessage,
   ) {
     // Synchronous guard: a double click cannot send a second request.
     if (state.pending) return;
@@ -57,10 +110,26 @@ export function createRoomStore(client: RoomClient) {
       // On success, stay pending until the matching event arrives. If an event
       // (e.g. a lost connection) already ended this request, keep its message.
       if (!result.ok && state.pending === pending)
-        set({ pending: null, error: errorMessage(result.code) });
+        set({ pending: null, error: message(result.code) });
     } catch {
       if (state.pending === pending)
-        set({ pending: null, error: errorMessage('INTERNAL_ERROR') });
+        set({ pending: null, error: message('INTERNAL_ERROR') });
+    }
+  }
+
+  async function act(action: Action, request: () => Promise<RoomResult>) {
+    if (!state.match || inFlight.has(action)) return;
+    inFlight.add(action);
+    set({ actionError: null });
+    try {
+      const result = await request();
+      if (!result.ok && state.match)
+        set({ actionError: actionErrorMessage(result.code) });
+    } catch {
+      if (state.match)
+        set({ actionError: actionErrorMessage('INTERNAL_ERROR') });
+    } finally {
+      inFlight.delete(action);
     }
   }
 
@@ -102,6 +171,18 @@ export function createRoomStore(client: RoomClient) {
     },
     async leave() {
       await run('leave', () => client.leaveRoom());
+    },
+    async start() {
+      await run('start', () => client.startMatch(), startErrorMessage);
+    },
+    async move(direction: Direction) {
+      await act('move', () => client.move(direction));
+    },
+    async placeTrap(position: Position) {
+      await act('place-trap', () => client.placeTrap(position));
+    },
+    async lockDoor(doorId: DoorId) {
+      await act('lock-door', () => client.lockDoor(doorId));
     },
   };
 }

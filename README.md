@@ -93,7 +93,12 @@ Vite forwards `/socket.io` to the server on `127.0.0.1:3001` in development
 (`packages/client/vite.config.ts`). Automatic reconnection is disabled; after a
 lost connection the next request opens a new connection starting at requestId 1,
 with no retained room. Open several browser windows to see the shared lobby
-list. Match start and role screens are not connected yet (#13 later stages).
+list. With four players the host starts the match; each window then shows only
+its own role screen from the server snapshot (timer, lockdown, Thief move buttons
+and arrow/WASD keys, Operator scanner, Saboteur trap count and door locks) and the
+result screen. Role maps need the Phaser adapter factory (`createPhaserAdapter`,
+#25); until `main.tsx` passes one, the map area shows a status message. Operator
+selected-direction disable, Saboteur trap removal and Navigator tools are #26.
 
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.

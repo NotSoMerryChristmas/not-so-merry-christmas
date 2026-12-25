@@ -1,9 +1,18 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
+import type { CreatePhaserAdapter } from './game/MapView.js';
 import type { RoomStore } from './room/store.js';
+import { Finished } from './screens/Finished.js';
 import { Lobby } from './screens/Lobby.js';
 import { MainMenu } from './screens/MainMenu.js';
+import { Match } from './screens/Match.js';
 
-export function App({ store }: { readonly store: RoomStore }) {
+interface Props {
+  readonly store: RoomStore;
+  /** Phaser factory for role maps; absent until the #25 adapter exists. */
+  readonly createAdapter?: CreatePhaserAdapter;
+}
+
+export function App({ store, createAdapter }: Props) {
   const state = useSyncExternalStore(
     store.subscribe,
     store.getState,
@@ -17,22 +26,12 @@ export function App({ store }: { readonly store: RoomStore }) {
   const visitedLobby = useRef(false);
   if (state.session) visitedLobby.current = true;
 
-  return (
-    <main>
-      <h1>
-        <span aria-hidden="true">🎄 </span>Not So Merry Christmas
-      </h1>
-      {/* Always mounted so screen readers notice when the message appears. */}
-      <div role="alert">
-        {state.error && <p className="error">{state.error}</p>}
-      </div>
-      {state.session ? (
-        <Lobby
-          session={state.session}
-          leaving={state.pending === 'leave'}
-          onLeave={() => void store.leave()}
-        />
-      ) : (
+  const leaving = state.pending === 'leave';
+  const onLeave = () => void store.leave();
+
+  function screen() {
+    if (!state.session)
+      return (
         <MainMenu
           name={name}
           focusName={visitedLobby.current}
@@ -43,7 +42,52 @@ export function App({ store }: { readonly store: RoomStore }) {
           onCreate={() => void store.create(name)}
           onJoin={() => void store.join(roomCode, name)}
         />
-      )}
+      );
+    if (state.result)
+      return (
+        <Finished
+          result={state.result}
+          role={state.role}
+          leaving={leaving}
+          onLeave={onLeave}
+        />
+      );
+    if (state.match)
+      return (
+        <Match
+          // A new match remounts the screen, its map and its local state.
+          key={state.match.matchId}
+          match={state.match}
+          actionError={state.actionError}
+          leaving={leaving}
+          createAdapter={createAdapter}
+          onMove={(direction) => void store.move(direction)}
+          onPlaceTrap={(position) => void store.placeTrap(position)}
+          onLockDoor={(doorId) => void store.lockDoor(doorId)}
+          onLeave={onLeave}
+        />
+      );
+    return (
+      <Lobby
+        session={state.session}
+        leaving={leaving}
+        starting={state.pending === 'start'}
+        onLeave={onLeave}
+        onStart={() => void store.start()}
+      />
+    );
+  }
+
+  return (
+    <main className={state.match ? 'wide' : undefined}>
+      <h1>
+        <span aria-hidden="true">🎄 </span>Not So Merry Christmas
+      </h1>
+      {/* Always mounted so screen readers notice when the message appears. */}
+      <div role="alert">
+        {state.error && <p className="error">{state.error}</p>}
+      </div>
+      {screen()}
     </main>
   );
 }
