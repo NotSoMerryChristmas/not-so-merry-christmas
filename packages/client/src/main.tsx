@@ -1,18 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
-import { createMockRoomClient, MOCK_FAILURES } from './room/mockClient.js';
+import { createSocketRoomClient } from './room/socketClient.js';
 import { createRoomStore } from './room/store.js';
 import './styles.css';
 
-// The only place that chooses the mock; swap the client here for live rooms.
-const store = createRoomStore(createMockRoomClient());
+// One live room client for the page; it opens the Socket.IO connection lazily
+// on the first room request. The mock client remains for tests only.
+const store = createRoomStore(createSocketRoomClient());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App store={store} />
-    <aside>
-      Mock mode. Failing join codes: {Object.keys(MOCK_FAILURES).join(', ')}
-    </aside>
   </StrictMode>,
 );

@@ -63,7 +63,7 @@ resolve and load the shared TypeScript workspace package.
 
 For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
 `q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
-The lobby server command is documented below. The React menu and lobby run on mock data (below); the
+The lobby server command is documented below. The React menu and lobby use the live server (below); the
 isolated Phaser preview uses the same Vite server.
 
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
@@ -79,21 +79,29 @@ GitHub Actions included quota, configures no paid runner or service, and changes
 no billing settings. If included quota is exhausted, report the blocker rather
 than enabling paid usage.
 
-### Client (mock menu and lobby)
+### Client (live menu and lobby)
+
+Start the [lobby server](#lobby-server) first, then in a second terminal:
 
 ```sh
 npx --yes pnpm@10.34.10 --filter @nsmc/client dev
 ```
 
-Open the URL Vite prints. The client does not connect to the lobby server yet.
-Joining with `GONE22`, `FULL22` or `FAKE22` demonstrates failures; other
-six-character codes succeed. The room boundary is
-`packages/client/src/room/client.ts`; `main.tsx` selects the mock.
+Open the URL Vite prints. The menu creates, joins and leaves real rooms: the
+client opens one same-origin Socket.IO connection on the first room request, and
+Vite forwards `/socket.io` to the server on `127.0.0.1:3001` in development
+(`packages/client/vite.config.ts`). Automatic reconnection is disabled; after a
+lost connection the next request opens a new connection starting at requestId 1,
+with no retained room. Open several browser windows to see the shared lobby
+list. Match start and role screens are not connected yet (#13 later stages).
+
+The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
+the live `socketClient.ts`. The mock client remains for Vitest only.
 
 ### Phaser maze preview (development only)
 
 Run the client command above and open `/maze.html` on the URL printed by Vite.
-The default page still opens the mock menu. The preview has its own React root
+The default page still opens the menu. The preview has its own React root
 and a synthetic 9 × 7 fixture in `packages/client/src/dev/maze.ts`. Rows use
 `tiles[y][x]` order on a top-down square grid. The production build still
 opens only the menu. This page uses synthetic snapshots without a connection.
