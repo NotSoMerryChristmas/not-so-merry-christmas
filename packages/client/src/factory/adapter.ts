@@ -5,14 +5,13 @@ import type {
   RenderView,
   Position,
 } from '@nsmc/shared';
-import { drawPlan, extendPath, pickTile } from './planning.js';
+import { drawPlan, extendPath, gridPosition, pickTile } from './planning.js';
 import { dimensions, paint, stepped } from './frame.js';
 
-// Controls belong to the live integration. This renderer never issues actions.
-export const createPhaserAdapter: (
+export function createPhaserAdapter(
   container: HTMLElement,
   callbacks: PhaserCallbacks,
-) => PhaserAdapter = (container) => {
+): PhaserAdapter {
   let view: RenderView | null = null;
   let stepStart = -Infinity;
   let disposed = false;
@@ -25,10 +24,44 @@ export const createPhaserAdapter: (
   const path: Position[] = [];
   let pointer: number | null = null;
 
+  function press(event: PointerEvent) {
+    if (!view || !event.isPrimary || event.button !== 0) return;
+    if (view.kind === 'navigator') return annotate(event);
+    const bounds = canvas.getBoundingClientRect();
+    if (view.kind === 'thief') {
+      const tile = gridPosition({ width: 3, height: 3 }, bounds, event);
+      if (!tile || view.moveCooldownMs > 0) return;
+      const dx = tile.x - 1,
+        dy = tile.y - 1;
+      if (Math.abs(dx) + Math.abs(dy) !== 1) return;
+      const cell = view.cells.find((c) => c.dx === dx && c.dy === dy);
+      if (cell?.terrain !== 'walkable') return;
+      return callbacks.onMove(
+        dx === 1 ? 'east' : dx === -1 ? 'west' : dy === 1 ? 'south' : 'north',
+      );
+    }
+
+    const tile = pickTile(view.map, bounds, event);
+    if (!tile) return;
+    const here = (p: Position) => p.x === tile.x && p.y === tile.y;
+    // Removal also applies to disabled traps underneath the Thief.
+    const trap = view.traps.find(here);
+    if (trap) return callbacks.onRemoveTrap(trap.id);
+    if (here(view.thiefPosition) || here(view.gift)) return;
+    if (view.map.tiles[tile.y][tile.x] === 'door') {
+      const door = view.map.doors.find(here);
+      if (!door || view.doorLockCooldownMs > 0) return;
+      const state = view.doors.find((d) => d.id === door.id);
+      if (state?.lockedRemainingMs === 0) callbacks.onLockDoor(door.id);
+      return;
+    }
+    if (view.trapPlacementCooldownMs === 0 && view.traps.length < view.maxTraps)
+      callbacks.onPlaceTrap(tile);
+  }
+
   function annotate(event: PointerEvent) {
     if (view?.kind !== 'navigator' || !tool || !event.isPrimary) return;
     if (event.type === 'pointerdown') {
-      if (event.button !== 0) return;
       pointer = event.pointerId;
     } else if (
       tool !== 'path' ||
@@ -45,7 +78,7 @@ export const createPhaserAdapter: (
   function endStroke() {
     pointer = null;
   }
-  canvas.addEventListener('pointerdown', annotate);
+  canvas.addEventListener('pointerdown', press);
   canvas.addEventListener('pointermove', annotate);
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
@@ -142,7 +175,7 @@ export const createPhaserAdapter: (
       setView(null);
       disposed = true;
       cancelAnimationFrame(frame);
-      canvas.removeEventListener('pointerdown', annotate);
+      canvas.removeEventListener('pointerdown', press);
       canvas.removeEventListener('pointermove', annotate);
       canvas.removeEventListener('pointerup', endStroke);
       canvas.removeEventListener('pointercancel', endStroke);
@@ -153,4 +186,4 @@ export const createPhaserAdapter: (
       game = undefined;
     },
   };
-};
+}

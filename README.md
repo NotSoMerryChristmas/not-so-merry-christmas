@@ -120,9 +120,10 @@ The renderer in [factory/adapter.ts](packages/client/src/factory/adapter.ts)
 replaces the current view on each update. The live owner (#13) must pass null
 synchronously for Operator, lockdown, disconnect, closure and finish, then
 supply a fresh authorized snapshot on recovery. Also clear before a new match.
-Pointer input only edits local Navigator annotations. Gameplay callbacks,
-including trap removal, are inert in the preview. Reduced motion freezes
-cosmetic animation.
+A primary press requests a move on an adjacent walkable Thief cell. For
+Saboteur, press an installed trap to request removal, an open door to request
+locking or empty floor to request placement. Navigator annotations stay local.
+The preview supplies no-op gameplay callbacks. Reduced motion freezes cosmetic animation.
 
 **Art credits.** The Coal Crew portraits, tile artwork, machinery, lights,
 gates, traps and golden gift are original pixel drawings authored in TypeScript

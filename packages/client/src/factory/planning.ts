@@ -1,8 +1,8 @@
 import type { MapDto, Position } from '@nsmc/shared';
 import { size } from './art.js';
 
-export function pickTile(
-  map: MapDto,
+export function gridPosition(
+  map: Pick<MapDto, 'width' | 'height'>,
   bounds: DOMRect,
   event: PointerEvent,
 ): Position | null {
@@ -12,8 +12,14 @@ export function pickTile(
   const y = Math.floor(
     ((event.clientY - bounds.top) * map.height) / bounds.height,
   );
-  const tile = map.tiles[y]?.[x];
-  return tile === 'floor' || tile === 'door' ? { x, y } : null;
+  return x >= 0 && x < map.width && y >= 0 && y < map.height ? { x, y } : null;
+}
+
+export function pickTile(map: MapDto, bounds: DOMRect, event: PointerEvent) {
+  const point = gridPosition(map, bounds, event);
+  if (!point) return null;
+  const tile = map.tiles[point.y]?.[point.x];
+  return tile === 'floor' || tile === 'door' ? point : null;
 }
 
 export function extendPath(path: Position[], tile: Position) {

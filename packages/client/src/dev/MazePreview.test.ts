@@ -38,7 +38,7 @@ afterEach(() => {
   frames.clear();
 });
 
-test('early cleanup, replacement, synchronous clear and repeated teardown', () => {
+function setup() {
   let start: FrameRequestCallback;
   const cancel = vi.fn();
   vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
@@ -76,6 +76,130 @@ test('early cleanup, replacement, synchronous clear and repeated teardown', () =
     onRemoveTrap: vi.fn(),
   };
   const mount = () => createPhaserAdapter({} as HTMLElement, callbacks);
+  const press = (x: number, y: number, options: Partial<PointerEvent> = {}) => {
+    const point = {
+      clientX: 10 + 50 * x + 25,
+      clientY: 20 + 50 * y + 25,
+      isPrimary: true,
+      button: 0,
+      pointerId: 1,
+      ...options,
+    };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click'])
+      canvas.dispatchEvent(
+        Object.assign(new Event(type), point, {
+          buttons: type === 'pointermove' ? 1 : 0,
+        }),
+      );
+  };
+  return {
+    mount,
+    press,
+    callbacks,
+    canvas,
+    context,
+    cancel,
+    boot: () => start(0),
+  };
+}
+
+test('one Saboteur request per press, using the current door and trap IDs', () => {
+  const { mount, boot, press, callbacks } = setup();
+  const adapter = mount();
+  boot();
+  const view = fixture('saboteur', false);
+  if (view?.kind !== 'saboteur') throw Error();
+  adapter.setView(view);
+  adapter.setView(view);
+  press(3, 1);
+  press(1, 4);
+  press(7, 5);
+  press(5, 3); // locked
+  press(1, 1); // occupied
+  press(7, 1); // gift
+  press(0, 0);
+  press(9, 3);
+  press(3, 1, { button: 2 });
+  press(3, 1, { isPrimary: false });
+  adapter.setView({ ...view, maxTraps: 2, doorLockCooldownMs: 1 });
+  press(3, 1);
+  press(1, 4);
+  const next = fixture('saboteur', true);
+  if (next?.kind !== 'saboteur') throw Error();
+  adapter.setView({
+    ...next,
+    trapPlacementCooldownMs: 1,
+    traps: [{ ...next.traps[0], id: 'replacement' }],
+  });
+  press(7, 5); // removed, placement cooling down
+  press(2, 1); // disabled and occupied
+  expect(callbacks.onPlaceTrap.mock.calls).toEqual([[{ x: 3, y: 1 }]]);
+  expect(callbacks.onLockDoor.mock.calls).toEqual([['chute']]);
+  expect(callbacks.onRemoveTrap.mock.calls).toEqual([['b'], ['replacement']]);
+  expect(callbacks.onMove).not.toHaveBeenCalled();
+  adapter.destroy();
+});
+
+test('Thief uses only cardinal local walkable cells and stops on lifecycle changes', () => {
+  const { mount, boot, press, callbacks } = setup();
+  const adapter = mount();
+  boot();
+  const thief = fixture('thief', false);
+  if (thief?.kind !== 'thief') throw Error();
+  // The scaled 3x3 cell centers in the shared 450 x 350 test canvas.
+  const east = () => press(7, 3);
+  adapter.setView(thief);
+  east();
+  press(4, 3); // center
+  press(7, 5); // diagonal
+  press(1, 3); // blocked
+  adapter.setView({
+    ...thief,
+    cells: thief.cells.map((cell) => ({ ...cell, terrain: 'walkable' })),
+  });
+  press(4, 1);
+  press(1, 3);
+  press(4, 5);
+  adapter.setView({ ...thief, moveCooldownMs: 1 });
+  east();
+  adapter.setView(thief);
+  adapter.setView(null);
+  east();
+  adapter.setView(fixture('saboteur', false));
+  adapter.setView(null);
+  press(7, 5);
+  press(1, 4);
+  adapter.setView(fixture('saboteur', false));
+  adapter.setView(fixture('navigator', false));
+  east();
+  press(7, 5);
+  press(1, 4);
+  adapter.setView(fixture('saboteur', false));
+  adapter.destroy();
+  press(7, 5);
+  press(1, 4);
+  east();
+  expect(callbacks.onMove.mock.calls).toEqual([
+    ['east'],
+    ['north'],
+    ['west'],
+    ['south'],
+  ]);
+  expect(callbacks.onRemoveTrap).not.toHaveBeenCalled();
+  expect(callbacks.onLockDoor).not.toHaveBeenCalled();
+  expect(callbacks.onPlaceTrap).not.toHaveBeenCalled();
+});
+
+test('early cleanup, replacement, synchronous clear and repeated teardown', () => {
+  const {
+    mount,
+    boot,
+    callbacks,
+    press: click,
+    canvas,
+    context,
+    cancel,
+  } = setup();
   const early = mount();
   early.setView(fixture('navigator', false));
   early.destroy();
@@ -85,20 +209,10 @@ test('early cleanup, replacement, synchronous clear and repeated teardown', () =
     const adapter = mount();
     adapter.setView(fixture('saboteur', false));
     adapter.setView(null);
-    start!(0);
+    boot();
     expect(frames.size).toBe(1);
     frames.forEach((draw) => draw());
     expect(paint).not.toHaveBeenCalled();
-    const click = (x: number, y: number) =>
-      canvas.dispatchEvent(
-        Object.assign(new Event('pointerdown'), {
-          clientX: 10 + 50 * x + 25,
-          clientY: 20 + 50 * y + 25,
-          isPrimary: true,
-          button: 0,
-          pointerId: 1,
-        }),
-      );
     adapter.setNavigatorTool('guess');
     adapter.setView(fixture('navigator', false));
     click(1, 1);
