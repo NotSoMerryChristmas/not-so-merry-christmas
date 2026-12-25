@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createPhaserAdapter } from '../factory/adapter.js';
 import { fixture } from './maze.js';
 import { paint } from '../factory/frame.js';
+import { createViewSync } from '../game/MapView.js';
 
 const destroy = vi.fn();
 const frames = new Set<() => void>();
@@ -127,6 +128,72 @@ function setup() {
     boot: () => start(0),
   };
 }
+
+test('Saboteur cancels drags, cancelled gestures and views cleared during a tap', () => {
+  const { mount, boot, canvas, callbacks } = setup();
+  const adapter = mount();
+  boot();
+  const view = fixture('saboteur', false);
+  const sync = createViewSync(adapter);
+  sync('first-match', view);
+  const send = (type: string, options: Partial<PointerEvent> = {}) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), {
+        clientX: 185,
+        clientY: 95,
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        ...options,
+      }),
+    );
+  send('pointerdown');
+  expect(callbacks.onPlaceTrap).not.toHaveBeenCalled();
+  send('pointermove', { clientX: 160 });
+  send('pointermove');
+  send('pointerup');
+  for (const cancel of ['pointercancel', 'pointerleave']) {
+    send('pointerdown');
+    send(cancel);
+    send('pointerup');
+  }
+  send('pointerdown');
+  sync('next-match', view);
+  send('pointerup');
+  send('pointerdown');
+  // Lockdown removes the active view; recovery must not revive the old gesture.
+  adapter.setView(null);
+  adapter.setView(view);
+  send('pointerup');
+  send('pointerdown');
+  adapter.setView(fixture('navigator', false));
+  adapter.setView(view);
+  send('pointerup');
+  send('pointerdown');
+  send('pointerup', { pointerId: 2 });
+  send('pointercancel');
+  send('pointerdown');
+  send('pointerup', { clientX: 210 });
+  expect(callbacks.onPlaceTrap).not.toHaveBeenCalled();
+  const clock = vi.spyOn(performance, 'now');
+  clock.mockReturnValue(0);
+  send('pointerdown');
+  clock.mockReturnValue(501);
+  send('pointerup');
+  expect(callbacks.onPlaceTrap).not.toHaveBeenCalled();
+  clock.mockReturnValue(1000);
+  send('pointerdown');
+  adapter.setView(view);
+  clock.mockReturnValue(1100);
+  send('pointerup', { clientX: 188 });
+  expect(callbacks.onPlaceTrap).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 1 });
+  clock.mockRestore();
+  send('pointerdown');
+  adapter.destroy();
+  send('pointerup');
+  expect(callbacks.onPlaceTrap).toHaveBeenCalledTimes(1);
+});
 
 test('one Saboteur request per press, using the current door and trap IDs', () => {
   const { mount, boot, press, callbacks } = setup();

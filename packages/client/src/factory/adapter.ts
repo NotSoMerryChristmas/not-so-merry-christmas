@@ -29,6 +29,13 @@ export function createPhaserAdapter(
   let guess: Position | null = null;
   const path: Position[] = [];
   let pointer: number | null = null;
+  let tap: {
+    id: number;
+    x: number;
+    y: number;
+    started: number;
+    tile: Position;
+  } | null = null;
 
   function press(event: PointerEvent) {
     if (!view || !event.isPrimary || event.button !== 0) return;
@@ -52,6 +59,41 @@ export function createPhaserAdapter(
 
     const tile = pickTile(view.map, bounds, event);
     if (!tile) return;
+    tap = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      started: performance.now(),
+      tile,
+    };
+  }
+
+  function move(event: PointerEvent) {
+    if (
+      tap?.id === event.pointerId &&
+      Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8
+    )
+      tap = null;
+    annotate(event);
+  }
+
+  function release(event: PointerEvent) {
+    if (pointer === event.pointerId) pointer = null;
+    const pending = tap;
+    if (pending?.id !== event.pointerId) return;
+    endStroke();
+    if (
+      !pending ||
+      view?.kind !== 'saboteur' ||
+      !event.isPrimary ||
+      event.button !== 0 ||
+      performance.now() - pending.started > 500 ||
+      Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > 8
+    )
+      return;
+    // Recheck the current projection; a snapshot can change legality mid-gesture.
+    const tile = pickTile(view.map, canvas.getBoundingClientRect(), event);
+    if (!tile || tile.x !== pending.tile.x || tile.y !== pending.tile.y) return;
     const here = (p: Position) => p.x === tile.x && p.y === tile.y;
     // Removal also applies to disabled traps underneath the Thief.
     const trap = view.traps.find(here);
@@ -86,10 +128,11 @@ export function createPhaserAdapter(
   }
   function endStroke() {
     pointer = null;
+    tap = null;
   }
   canvas.addEventListener('pointerdown', press);
-  canvas.addEventListener('pointermove', annotate);
-  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', endStroke);
   canvas.addEventListener('pointerleave', endStroke);
 
@@ -206,8 +249,8 @@ export function createPhaserAdapter(
       textures = null;
       cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', press);
-      canvas.removeEventListener('pointermove', annotate);
-      canvas.removeEventListener('pointerup', endStroke);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', release);
       canvas.removeEventListener('pointercancel', endStroke);
       canvas.removeEventListener('pointerleave', endStroke);
       game?.events.off(Phaser.Core.Events.POST_RENDER, draw);
