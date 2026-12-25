@@ -245,8 +245,11 @@ test('real default scheduler sends at 100ms cadence and is cleared on server clo
   vi.advanceTimersByTime(1);
   await barrier();
   expect(states.get(thief)).toHaveLength(count + 1);
+  clock = 200;
+  vi.advanceTimersByTime(100);
+  await barrier(); // Let the healthy transport drain between simulated cadence ticks.
   clock = 300;
-  vi.advanceTimersByTime(200);
+  vi.advanceTimersByTime(100);
   await barrier();
   expect(states.get(thief)).toHaveLength(count + 3);
   await server.close();
@@ -742,6 +745,7 @@ test('fixed-cadence empty scans stay bounded and clear on disconnect and shutdow
   for (let i = 1; i <= 60; i++) {
     clock = i * 100;
     for (const fn of ticks) fn();
+    await barrier(); // Model a draining healthy client, not a synchronous burst.
   }
   await barrier();
   expect(states.get(operator)).toHaveLength(before + 60);
@@ -1094,3 +1098,55 @@ test('actual default deadline scheduler registers the match duration and finishe
     });
   expect(ticks.size).toBe(0);
 });
+
+test.each(['lockdown', 'terminal'])(
+  'backpressure disconnect during %s emission preserves lifecycle and survivors',
+  async (boundary) => {
+    const { thief } = await setup(false, { rows: abilityRows });
+    const match = canonical();
+    const slowClient = clients.find((c) => latest(c).role === 'navigator')!;
+    const slow = server.io.sockets.sockets.get(slowClient.id!)!;
+    if (boundary === 'lockdown') await approachTrap(thief);
+    slow.conn.transport.writable = false;
+    for (let i = 0; i < 63; i++)
+      slow.emit('lobby:state', {
+        roomCode: 'TEST22',
+        hostId: 'fixture',
+        players: [],
+      });
+    const disconnected = event(slowClient, 'disconnect');
+    const transcripts: string[] = [];
+    thief.on('room:closed', () => transcripts.push('closed'));
+    thief.on('match:state', () => transcripts.push('state'));
+    thief.on('match:finished', () => transcripts.push('finish'));
+    if (boundary === 'terminal') clock = match.deadline;
+    else clock = 3000;
+    const ack = await request(thief, 'thief:move', { direction: 'east' });
+    expect(ack).toMatchObject(
+      boundary === 'terminal'
+        ? { ok: false, code: 'WRONG_PHASE' }
+        : { ok: true },
+    );
+    await disconnected;
+    for (const client of clients.filter((c) => c.connected))
+      expect(
+        (await request(client, 'room:create', { unexpected: true })).code,
+      ).toBe('INVALID_REQUEST');
+    expect(slow.connected).toBe(false);
+    expect(ticks.size).toBe(0);
+    expect(match.operatorScans.size).toBe(0);
+    if (boundary === 'lockdown') {
+      expect(transcripts).toEqual(['closed']);
+      expect(
+        (await request(thief, 'thief:move', { direction: 'east' })).code,
+      ).toBe('NOT_IN_ROOM');
+    } else {
+      expect(transcripts).toEqual(['finish']);
+      expect(match.result?.reason).toBe('time_expired');
+      expect(
+        (await request(thief, 'thief:move', { direction: 'east' })).code,
+      ).toBe('WRONG_PHASE');
+    }
+    expect(thief.connected).toBe(true);
+  },
+);

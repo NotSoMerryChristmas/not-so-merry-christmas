@@ -8,7 +8,12 @@ import {
   type MatchOptions,
 } from './match.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+  type RequestListener,
+} from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import { useAbility, type Ability } from './abilities.js';
@@ -69,6 +74,60 @@ const scheduleDeadline = (expire: () => void, delay: number) => {
   return () => clearTimeout(timer);
 };
 
+export interface ServerSecurityOptions {
+  readonly requestListener?: RequestListener;
+  readonly allowedOrigins?: ReadonlySet<string>;
+  readonly allowMissingOriginForSafeGet?: boolean;
+  readonly maxConnections?: number;
+  readonly maxRooms?: number;
+  readonly maxHandshakesPerSecond?: number;
+  readonly lobbyTtlMs?: number;
+  readonly finishedRoomTtlMs?: number;
+  readonly idleSocketTtlMs?: number;
+  readonly cleanupIntervalMs?: number;
+}
+
+export const DEFAULT_SERVER_LIMITS = Object.freeze({
+  maxConnections: 64,
+  maxRooms: 8,
+  maxHandshakesPerSecond: 32,
+  lobbyTtlMs: 30 * 60_000,
+  finishedRoomTtlMs: 5 * 60_000,
+  idleSocketTtlMs: 2 * 60_000,
+  cleanupIntervalMs: 30_000,
+});
+
+function positiveLimit(name: string, value: number): number {
+  if (!Number.isSafeInteger(value) || value <= 0)
+    throw new Error(`${name} must be a positive safe integer`);
+  return value;
+}
+
+function checkOriginPolicy(
+  req: {
+    method?: string;
+    headers: Record<string, string | string[] | undefined>;
+  },
+  allowedOrigins: ReadonlySet<string>,
+  allowMissingOriginForSafeGet: boolean,
+): string | undefined {
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite !== undefined && fetchSite !== 'same-origin')
+    return 'Forbidden origin';
+  const origin = req.headers.origin;
+  const upgrade = req.headers.upgrade;
+  const isUpgrade =
+    typeof upgrade === 'string' && upgrade.toLowerCase() === 'websocket';
+  if (origin !== undefined) {
+    if (typeof origin !== 'string' || !allowedOrigins.has(origin))
+      return 'Forbidden origin';
+    return undefined;
+  }
+  if (!allowMissingOriginForSafeGet || isUpgrade || req.method !== 'GET')
+    return 'Origin required';
+  return undefined;
+}
+
 /** Server-authoritative room lifecycle, movement and recipient snapshots. */
 export function createLobbyServer(
   now: () => number = () => performance.now(),
@@ -78,10 +137,152 @@ export function createLobbyServer(
     expire: () => void,
     delay: number,
   ) => () => void = scheduleDeadline,
+  securityOptions: ServerSecurityOptions = {},
 ) {
-  const http = createServer();
+  const limits = {
+    maxConnections: positiveLimit(
+      'maxConnections',
+      securityOptions.maxConnections ?? DEFAULT_SERVER_LIMITS.maxConnections,
+    ),
+    maxRooms: positiveLimit(
+      'maxRooms',
+      securityOptions.maxRooms ?? DEFAULT_SERVER_LIMITS.maxRooms,
+    ),
+    maxHandshakesPerSecond: positiveLimit(
+      'maxHandshakesPerSecond',
+      securityOptions.maxHandshakesPerSecond ??
+        DEFAULT_SERVER_LIMITS.maxHandshakesPerSecond,
+    ),
+    lobbyTtlMs: positiveLimit(
+      'lobbyTtlMs',
+      securityOptions.lobbyTtlMs ?? DEFAULT_SERVER_LIMITS.lobbyTtlMs,
+    ),
+    finishedRoomTtlMs: positiveLimit(
+      'finishedRoomTtlMs',
+      securityOptions.finishedRoomTtlMs ??
+        DEFAULT_SERVER_LIMITS.finishedRoomTtlMs,
+    ),
+    idleSocketTtlMs: positiveLimit(
+      'idleSocketTtlMs',
+      securityOptions.idleSocketTtlMs ?? DEFAULT_SERVER_LIMITS.idleSocketTtlMs,
+    ),
+    cleanupIntervalMs: positiveLimit(
+      'cleanupIntervalMs',
+      securityOptions.cleanupIntervalMs ??
+        DEFAULT_SERVER_LIMITS.cleanupIntervalMs,
+    ),
+  };
+  const allowedOrigins = securityOptions.allowedOrigins;
+  const allowMissingOriginForSafeGet =
+    securityOptions.allowMissingOriginForSafeGet ?? false;
+  let handshakeWindowStart = now();
+  let handshakeCount = 0;
+
+  const engineClients = new Set<string>();
+  const reservations = new Map<IncomingMessage, () => void>();
+  const http = securityOptions.requestListener
+    ? createServer(securityOptions.requestListener)
+    : createServer();
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     maxHttpBufferSize: FOUR_PLAYER_RULES.maxPayloadBytes,
+    allowRequest: (req, callback) => {
+      const rawUrl = req.url ?? '';
+      if (
+        !rawUrl.startsWith('/') ||
+        rawUrl.startsWith('//') ||
+        rawUrl.length > 2048
+      ) {
+        callback('Invalid request', false);
+        return;
+      }
+      let url: URL;
+      try {
+        url = new URL(rawUrl, 'http://localhost');
+      } catch {
+        callback('Invalid request', false);
+        return;
+      }
+      if (allowedOrigins !== undefined) {
+        const denial = checkOriginPolicy(
+          req,
+          allowedOrigins,
+          allowMissingOriginForSafeGet,
+        );
+        if (denial) {
+          callback(denial, false);
+          return;
+        }
+      }
+      const sid = url.searchParams.get('sid');
+      const isExistingSession = sid !== null && engineClients.has(sid);
+      if (!isExistingSession) {
+        const time = now();
+        if (time - handshakeWindowStart >= 1000) {
+          handshakeWindowStart = time;
+          handshakeCount = 0;
+        }
+        handshakeCount++;
+        if (handshakeCount > limits.maxHandshakesPerSecond) {
+          callback('Rate limited', false);
+          return;
+        }
+        if (engineClients.size + reservations.size >= limits.maxConnections) {
+          callback('Server busy', false);
+          return;
+        }
+      }
+      const release = () => {
+        reservations.delete(req);
+        req.removeListener('aborted', release);
+        req.socket.removeListener('close', release);
+        (req as IncomingMessage & { res?: ServerResponse }).res?.removeListener(
+          'finish',
+          release,
+        );
+      };
+      reservations.set(req, release);
+      req.once('aborted', release);
+      req.socket.once('close', release);
+      (req as IncomingMessage & { res?: ServerResponse }).res?.once(
+        'finish',
+        release,
+      );
+      callback(null, true);
+    },
+  });
+  // Supported Engine.IO middleware runs for initial requests, polling and sid upgrades.
+  io.engine.use(
+    (
+      req: IncomingMessage,
+      _res: ServerResponse,
+      next: (error?: Error) => void,
+    ) => {
+      const denial =
+        allowedOrigins === undefined
+          ? undefined
+          : checkOriginPolicy(
+              req,
+              allowedOrigins,
+              allowMissingOriginForSafeGet,
+            );
+      if (denial) {
+        if (req.headers.upgrade?.toLowerCase() === 'websocket') {
+          next(new Error(denial));
+          return;
+        }
+        _res.writeHead(403);
+        _res.end('Forbidden');
+        return;
+      }
+      next();
+    },
+  );
+  io.engine.on('connection_error', ({ req }) => reservations.get(req)?.());
+  io.engine.on('connection', (conn) => {
+    engineClients.add(conn.id);
+    reservations.get(conn.request)?.();
+    conn.once('close', () => engineClients.delete(conn.id));
+    if (conn.request.socket.destroyed) conn.close(true);
   });
   type Member = { socketId: string; playerId: string; displayName: string };
   const rooms = new Map<string, Member[]>();
@@ -89,6 +290,56 @@ export function createLobbyServer(
   const matches = new Map<string, CanonicalMatch>();
   const snapshotStops = new Map<string, () => void>();
   const deadlineStops = new Map<string, () => void>();
+  const lobbyLastActivity = new Map<string, number>();
+  const finishedAt = new Map<string, number>();
+  const socketLastActivity = new Map<string, number>();
+  function expireRoom(code: string) {
+    const members = rooms.get(code) ?? [];
+    stopSnapshots(code);
+    rooms.delete(code);
+    matches.delete(code);
+    lobbyLastActivity.delete(code);
+    finishedAt.delete(code);
+    for (const member of members) {
+      memberships.delete(member.socketId);
+      socketLastActivity.delete(member.socketId);
+    }
+    for (const member of members)
+      io.sockets.sockets.get(member.socketId)?.disconnect(true);
+  }
+  function cleanup() {
+    const time = now();
+    for (const [socketId, lastActive] of [...socketLastActivity]) {
+      if (
+        !memberships.has(socketId) &&
+        time >= lastActive &&
+        time - lastActive >= limits.idleSocketTtlMs
+      ) {
+        socketLastActivity.delete(socketId);
+        io.sockets.sockets.get(socketId)?.disconnect(true);
+      }
+    }
+    for (const [code, lastActive] of [...lobbyLastActivity]) {
+      if (
+        !matches.has(code) &&
+        time >= lastActive &&
+        time - lastActive >= limits.lobbyTtlMs
+      )
+        expireRoom(code);
+    }
+    for (const [code, match] of [...matches]) {
+      if (!match.result) continue;
+      const doneAt = finishedAt.get(code);
+      if (doneAt === undefined) {
+        finishedAt.set(code, time);
+        continue;
+      }
+      if (time >= doneAt && time - doneAt >= limits.finishedRoomTtlMs)
+        expireRoom(code);
+    }
+  }
+  const cleanupTimer = setInterval(cleanup, limits.cleanupIntervalMs);
+  cleanupTimer.unref?.();
   function stopSnapshots(code: string) {
     matches.get(code)?.operatorScans.clear();
     snapshotStops.get(code)?.();
@@ -96,7 +347,7 @@ export function createLobbyServer(
     deadlineStops.get(code)?.();
     deadlineStops.delete(code);
   }
-  function sendSnapshots(code: string) {
+  function sendSnapshots(code: string, reliable = false) {
     const match = matches.get(code);
     if (!match || match.result) return;
     const time = now();
@@ -105,11 +356,15 @@ export function createLobbyServer(
       if (result) sendResult(code, result);
       return;
     }
-    for (const member of rooms.get(code)!)
-      io.to(member.socketId).emit(
-        'match:state',
-        projectState(match, member.playerId, time),
-      );
+    for (const member of rooms.get(code)!) {
+      if (matches.get(code) !== match || match.result) break;
+      const socket = io.sockets.sockets.get(member.socketId);
+      if (!socket) continue;
+      const state = projectState(match, member.playerId, time);
+      if (!reliable && !socket.conn.transport.writable) continue;
+      if (reliable) socket.emit('match:state', state);
+      else socket.volatile.emit('match:state', state);
+    }
   }
   function terminal(
     code: string,
@@ -117,7 +372,10 @@ export function createLobbyServer(
   ): MatchFinished | undefined {
     const match = matches.get(code)!;
     const result = finishMatch(match, reason);
-    if (result) stopSnapshots(code);
+    if (result) {
+      stopSnapshots(code);
+      finishedAt.set(code, now());
+    }
     return result;
   }
   function sendResult(code: string, result: MatchFinished) {
@@ -136,9 +394,13 @@ export function createLobbyServer(
     };
   }
   function broadcast(code: string) {
-    const state = lobby(code);
-    for (const member of rooms.get(code)!)
-      io.to(member.socketId).emit('lobby:state', state);
+    // A reliable emit can synchronously disconnect a member and re-enter depart().
+    // Re-read state after each emit so an outer broadcast cannot restore stale players.
+    for (const member of [...(rooms.get(code) ?? [])]) {
+      if (!rooms.has(code) || matches.has(code)) return;
+      if (memberships.get(member.socketId) !== code) continue;
+      io.to(member.socketId).emit('lobby:state', lobby(code));
+    }
   }
   function remove(socketId: string): string | undefined {
     const code = memberships.get(socketId);
@@ -165,6 +427,8 @@ export function createLobbyServer(
       for (const member of members) memberships.delete(member.socketId);
       rooms.delete(code);
       matches.delete(code);
+      lobbyLastActivity.delete(code);
+      finishedAt.delete(code);
       return () => {
         for (const member of members)
           io.to(member.socketId).emit('room:closed', {
@@ -176,6 +440,10 @@ export function createLobbyServer(
     if (!rooms.has(code)) {
       matches.delete(code);
       stopSnapshots(code);
+      lobbyLastActivity.delete(code);
+      finishedAt.delete(code);
+    } else if (!match) {
+      lobbyLastActivity.set(code, now());
     }
     return () => {
       if (result)
@@ -187,6 +455,40 @@ export function createLobbyServer(
     };
   }
   io.on('connection', (socket) => {
+    let queuedBytes = 0;
+    let queuedPackets = 0;
+    let blockedSince: number | undefined;
+    const resetBuffer = () => {
+      queuedBytes = 0;
+      queuedPackets = 0;
+      blockedSince = undefined;
+    };
+    socket.conn.on('drain', resetBuffer);
+    socket.conn.on('packetCreate', (packet) => {
+      queuedPackets++;
+      queuedBytes +=
+        typeof packet.data === 'string'
+          ? Buffer.byteLength(packet.data)
+          : (packet.data?.byteLength ?? 0);
+      if (queuedPackets >= 64 || queuedBytes > 262144) socket.conn.close(true);
+    });
+    const slowCheck = setInterval(() => {
+      if (socket.conn.transport.writable) resetBuffer();
+      else {
+        blockedSince ??= now();
+        if (now() - blockedSince >= 5000) socket.conn.close(true);
+      }
+    }, 1000);
+    slowCheck.unref();
+    socket.once('disconnect', () => {
+      clearInterval(slowCheck);
+      socket.conn.removeListener('drain', resetBuffer);
+    });
+    if (io.engine.clientsCount > limits.maxConnections) {
+      socket.disconnect(true);
+      return;
+    }
+    socketLastActivity.set(socket.id, now());
     let lastId = 0;
     let windowStart = now();
     let count = 0;
@@ -215,6 +517,7 @@ export function createLobbyServer(
         const fail = (code: ErrorCode) =>
           ack({ ok: false, requestId: id, code });
         const time = now();
+        socketLastActivity.set(socket.id, time);
         if (time - windowStart >= 1000) {
           windowStart = time;
           count = 0;
@@ -314,12 +617,15 @@ export function createLobbyServer(
                   time,
                 )
               : useAbility(match, member.playerId, action, time);
-          if (outcome.result) stopSnapshots(code);
+          if (outcome.result) {
+            stopSnapshots(code);
+            finishedAt.set(code, time);
+          }
           if (outcome.error) fail(outcome.error);
           else ack({ ok: true, requestId: id });
           if (outcome.result) sendResult(code, outcome.result);
           else if ('lockdown' in outcome && outcome.lockdown)
-            sendSnapshots(code);
+            sendSnapshots(code, true);
           return;
         }
         if (event === 'match:start') {
@@ -361,10 +667,13 @@ export function createLobbyServer(
             return;
           }
           matches.set(code, prepared);
+          lobbyLastActivity.delete(code);
           ack({ ok: true, requestId: id });
-          members.forEach((member, index) =>
-            io.to(member.socketId).emit('match:state', snapshots[index]!),
-          );
+          for (const [index, member] of members.entries()) {
+            if (matches.get(code) !== prepared) break;
+            io.to(member.socketId).emit('match:state', snapshots[index]!);
+          }
+          if (matches.get(code) !== prepared) return;
           snapshotStops.set(
             code,
             schedule(() => {
@@ -409,6 +718,10 @@ export function createLobbyServer(
         }
         let code: string;
         if (event === 'room:create') {
+          if (rooms.size >= limits.maxRooms) {
+            fail('ACTION_REJECTED');
+            return;
+          }
           do {
             code = Array.from(
               { length: 6 },
@@ -434,7 +747,9 @@ export function createLobbyServer(
         };
         rooms.set(code, [...(rooms.get(code) ?? []), member]);
         memberships.set(socket.id, code);
+        lobbyLastActivity.set(code, time);
         ack({ ok: true, requestId: id });
+        if (!socket.connected || memberships.get(socket.id) !== code) return;
         socket.emit('room:joined', {
           playerId: member.playerId,
           lobby: lobby(code),
@@ -443,6 +758,7 @@ export function createLobbyServer(
       });
     }
     socket.on('disconnect', () => {
+      socketLastActivity.delete(socket.id);
       if (memberships.has(socket.id)) depart(socket.id, false)();
     });
   });
@@ -451,7 +767,16 @@ export function createLobbyServer(
     io,
     close: () =>
       new Promise<void>((resolve, reject) => {
-        for (const code of snapshotStops.keys()) stopSnapshots(code);
+        clearInterval(cleanupTimer);
+        for (const code of [...snapshotStops.keys()]) stopSnapshots(code);
+        rooms.clear();
+        memberships.clear();
+        matches.clear();
+        lobbyLastActivity.clear();
+        finishedAt.clear();
+        socketLastActivity.clear();
+        engineClients.clear();
+        for (const release of reservations.values()) release();
         io.close((error) => (error ? reject(error) : resolve()));
       }),
   };

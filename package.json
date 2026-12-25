@@ -8,6 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -b",
+    "build": "pnpm --filter @nsmc/client build && pnpm --filter @nsmc/server build",
+    "start": "pnpm --filter @nsmc/server start",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

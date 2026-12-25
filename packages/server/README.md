@@ -84,3 +84,19 @@ browser/Phaser integration. Focused ability tests cover safe-route refusal, cool
 and duration boundaries, Operator refresh/empty use, lockdown, and strict ACKs.
 The deadline scheduler is injectable for deterministic callback/race/lifecycle
 tests while the default timeout registration is checked with real Socket.IO clients.
+
+### Outbound backpressure policy
+
+Only periodic recipient-specific snapshots are replaceable: when a transport is
+not writable, discard that tick rather than queueing stale views. Scan issuance
+still follows the regular cadence. Initial snapshots, immediate lockdown views,
+ACKs and terminal events remain reliable and ordered while connected.
+
+A connection is closed when its pending batch reaches 64 Engine.IO packets or
+256 KiB (with at most the final bounded packet crossing the byte threshold).
+A one-second checker also disconnects a transport blocked for five seconds
+(after first observation; at most about six seconds total). Disconnect cancels
+active rooms under existing rules; delivery after forced disconnection is not
+guaranteed. These bounds cover application/Engine.IO buffering, not OS socket
+buffers. Healthy clients are unaffected. Production Origin checks use Engine.IO
+middleware for initial, polling and existing-session upgrade requests.
