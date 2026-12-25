@@ -100,8 +100,12 @@ function setup() {
     onPlaceTrap: vi.fn(),
     onRemoveTrap: vi.fn(),
   };
-  const mount = () =>
-    createPhaserAdapter({ style: { overflow: '' } } as HTMLElement, callbacks);
+  const mount = (onAnnotation?: () => void) =>
+    createPhaserAdapter(
+      { style: { overflow: '' } } as HTMLElement,
+      callbacks,
+      onAnnotation,
+    );
   const press = (x: number, y: number, options: Partial<PointerEvent> = {}) => {
     const point = {
       clientX: 10 + 50 * x + 25,
@@ -433,4 +437,43 @@ test('Thief input-facing persists through vertical input and resets on null', ()
   adapter.setView(clear);
   expect(vi.mocked(paint).mock.calls.at(-1)![5]).toBe('right');
   adapter.destroy();
+});
+
+test('annotation cue occurs only on successful local edits and once per path gesture', () => {
+  const { mount, boot, press, canvas } = setup();
+  const cue = vi.fn();
+  const adapter = mount(cue);
+  boot();
+  adapter.setView(fixture('navigator', false));
+  adapter.setNavigatorTool('guess');
+  press(0, 0);
+  expect(cue).not.toHaveBeenCalled();
+  press(3, 1);
+  expect(cue).toHaveBeenCalledTimes(1);
+  adapter.clearNavigatorPath();
+  adapter.setNavigatorTool('path');
+  const send = (type: string, x: number, y: number) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), {
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        clientX: 10 + 50 * x + 25,
+        clientY: 20 + 50 * y + 25,
+      }),
+    );
+  send('pointerdown', 1, 1);
+  send('pointermove', 2, 1);
+  send('pointermove', 3, 1);
+  send('pointerup', 3, 1);
+  expect(cue).toHaveBeenCalledTimes(2);
+  adapter.setView(fixture('navigator', false));
+  adapter.clearNavigatorPath();
+  expect(cue).toHaveBeenCalledTimes(2);
+  adapter.setView(null);
+  press(3, 1);
+  adapter.destroy();
+  press(3, 1);
+  expect(cue).toHaveBeenCalledTimes(2);
 });

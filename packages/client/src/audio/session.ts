@@ -155,5 +155,13 @@ export function withAudio(
     lockDoor(id) {
       return session.action('lock', () => client.lockDoor(id), id);
     },
+    disable(direction, scanToken) {
+      return session.action('disable', () =>
+        client.disable(direction, scanToken),
+      );
+    },
+    removeTrap(id) {
+      return session.action('remove', () => client.removeTrap(id), id);
+    },
   };
 }

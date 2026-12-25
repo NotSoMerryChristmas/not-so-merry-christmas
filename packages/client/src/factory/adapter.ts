@@ -13,6 +13,7 @@ import { dimensions, paint, stepped, projectedFacing } from './frame.js';
 export function createPhaserAdapter(
   container: HTMLElement,
   callbacks: PhaserCallbacks,
+  onAnnotation?: () => void,
 ): PhaserAdapter {
   const previousOverflow = container.style.overflow;
   container.style.overflow = 'auto';
@@ -29,6 +30,7 @@ export function createPhaserAdapter(
   let guess: Position | null = null;
   const path: Position[] = [];
   let pointer: number | null = null;
+  let strokeSounded = false;
   let tap: {
     id: number;
     x: number;
@@ -114,6 +116,7 @@ export function createPhaserAdapter(
     if (view?.kind !== 'navigator' || !tool || !event.isPrimary) return;
     if (event.type === 'pointerdown') {
       pointer = event.pointerId;
+      strokeSounded = false;
     } else if (
       tool !== 'path' ||
       pointer !== event.pointerId ||
@@ -122,8 +125,20 @@ export function createPhaserAdapter(
       return;
     const tile = pickTile(view.map, canvas.getBoundingClientRect(), event);
     if (!tile) return;
-    if (tool === 'guess') guess = tile;
-    else extendPath(path, tile);
+    if (tool === 'guess') {
+      guess = tile;
+      onAnnotation?.();
+    } else {
+      const before = path.map((p) => `${p.x},${p.y}`).join(';');
+      extendPath(path, tile);
+      if (
+        !strokeSounded &&
+        before !== path.map((p) => `${p.x},${p.y}`).join(';')
+      ) {
+        strokeSounded = true;
+        onAnnotation?.();
+      }
+    }
     draw();
   }
   function endStroke() {
