@@ -149,6 +149,37 @@ test('a failed connection attempt reports the loss', async () => {
   expect(events).toEqual([{ type: 'disconnected' }]);
 });
 
+test('a loss after a successful create ACK, before room:joined, is reported', async () => {
+  const { client, sockets, events } = setup();
+  const result = client.createRoom('Sena');
+  const socket = sockets[0]!;
+  socket.last().ack({ ok: true, requestId: 1 });
+  await expect(result).resolves.toEqual({ ok: true });
+
+  socket.serve('disconnect');
+  expect(events).toEqual([{ type: 'disconnected' }]);
+});
+
+test('the store leaves pending when the connection drops before room:joined', async () => {
+  for (const start of ['create', 'join'] as const) {
+    const { client, sockets } = setup();
+    const store = createRoomStore(client);
+    const done =
+      start === 'create' ? store.create('Sena') : store.join('abc234', 'Sena');
+    const socket = sockets[0]!;
+    socket.last().ack({ ok: true, requestId: 1 });
+    await done;
+    expect(store.getState().pending).toBe(start);
+
+    socket.serve('disconnect');
+    expect(store.getState()).toEqual({
+      session: null,
+      pending: null,
+      error: 'Connection lost.',
+    });
+  }
+});
+
 test('the store keeps the connection-lost message over a settled request', async () => {
   const { client, sockets } = setup();
   const store = createRoomStore(client);
