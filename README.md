@@ -31,8 +31,8 @@ See [Visual Design](docs/VISUAL_DESIGN.md) for the approved references and
 Server/shared implements 6 initial / 10 maximum traps, selected-direction
 Operator disable with 5-second opaque scan tokens, and Saboteur trap removal.
 See the [contract migration](docs/CONTRACTS.md#approved-migration-contract).
-These are initial playtesting values. Navigator planning is available in
-the development preview. Live controls and integration remain pending.
+These are initial playtesting values. React controls and Phaser planning tools
+remain consumer integration work in #25/#26, not completed UI features.
 
 ## Local Development
 
@@ -63,7 +63,7 @@ resolve and load the shared TypeScript workspace package.
 
 For a local test feedback loop, use `npx --yes pnpm@10.34.10 test:watch` (quit with
 `q`). Apply source/configuration formatting with `npx --yes pnpm@10.34.10 format`.
-The lobby server command is documented below. The React menu and lobby run on mock data (below); the
+The React menu and lobby connect to the live lobby server (below); the
 isolated Phaser preview uses the same Vite server.
 
 Client and server depend on `@nsmc/shared` through pnpm workspace links. Package
@@ -71,7 +71,7 @@ TypeScript project references build shared declarations first; package root
 directories and ESLint import restrictions prevent crossing application internals.
 Shared must not depend on either application. The shared gameplay contract baseline
 is defined in `packages/shared/src` and [CONTRACTS.md](docs/CONTRACTS.md);
-server/shared migration is implemented. Live UI and visual integration remain pending.
+server/shared migration is implemented; live UI, planning tools and visual integration remain pending.
 
 CI runs the same four checks for pull requests and pushes to `main` in one
 standard Ubuntu job, with a timeout and cancellation of superseded runs. It uses
@@ -79,66 +79,40 @@ GitHub Actions included quota, configures no paid runner or service, and changes
 no billing settings. If included quota is exhausted, report the blocker rather
 than enabling paid usage.
 
-### Client (mock menu and lobby)
+### Client (live menu and lobby)
+
+Start the [lobby server](#lobby-server) first, then in a second terminal:
 
 ```sh
 npx --yes pnpm@10.34.10 --filter @nsmc/client dev
 ```
 
-Open the URL Vite prints. The client does not connect to the lobby server yet.
-Joining with `GONE22`, `FULL22` or `FAKE22` demonstrates failures; other
-six-character codes succeed. The room boundary is
-`packages/client/src/room/client.ts`; `main.tsx` selects the mock.
+Open the URL Vite prints. The menu creates, joins and leaves real rooms: the
+client opens one same-origin Socket.IO connection on the first room request, and
+Vite forwards `/socket.io` to the server on `127.0.0.1:3001` in development
+(`packages/client/vite.config.ts`). Automatic reconnection is disabled; after a
+lost connection the next request opens a new connection starting at requestId 1,
+with no retained room. Open several browser windows to see the shared lobby
+list. Match start and role screens are not connected yet (#13 later stages).
+
+The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
+the live `socketClient.ts`. The mock client remains for Vitest only.
 
 ### Phaser maze preview (development only)
 
 Run the client command above and open `/maze.html` on the URL printed by Vite.
-The default page still opens the mock menu. The preview has its own React root
+The default page still opens the menu. The preview has its own React root
 and a synthetic 9 × 7 fixture in `packages/client/src/dev/maze.ts`. Rows use
-`tiles[y][x]` order on a top-down square grid. The production build still
-opens only the menu. This page uses synthetic snapshots without a connection.
+`tiles[y][x]` order. This existing development proof still draws an angled view;
+the approved top-down target is not implemented by this documentation update.
+No server, gameplay map,
+role view, or action callbacks are involved. The production build uses only
+the normal menu entry.
 
-- **Saboteur** shows live-state examples. Use **Next snapshot** to change
-  the Thief position, trap states, installed count and a door. The preview
-  uses a small illustrative trap list and reads capacity from the view.
-- **Navigator** keeps the same maze
-  and gift with static gates and no tracking or trap indicators.
-  Choose **Guess** and tap a floor or door to replace the local marker.
-  Choose **Path** and tap or drag through adjacent cardinal tiles. Backtrack
-  to shorten the path. Clear each overlay separately. **Next snapshot**
-  preserves both. Changing roles or clearing the world resets both and the tool.
-- **Thief** shows only nine local cells. A step plays in place when the
-  movement cooldown increases. No direction or global position is inferred.
-- **Clear** sends `setView(null)`. **Unmount** destroys Phaser. **Mount**
-  starts a new instance. Operator has no world view.
-- **Simulated state** exercises lockdown, disconnect, room closure and finish.
-  Lockdown clears the Thief and Navigator, while Saboteur stays active. Return
-  to **Active** to check recovery without earlier annotations. In Saboteur,
-  **Next snapshot** shows a disabled trap beneath the Thief as a corner badge.
-
-The renderer in [factory/adapter.ts](packages/client/src/factory/adapter.ts)
-replaces the current view on each update. The live owner (#13) must pass null
-synchronously for Operator, lockdown, disconnect, closure and finish, then
-supply a fresh authorized snapshot on recovery. Also clear before a new match.
-A primary press requests a move on an adjacent walkable Thief cell. For
-Saboteur, press an installed trap to request removal, an open door to request
-locking or empty floor to request placement. Navigator annotations stay local.
-The preview supplies no-op gameplay callbacks. Reduced motion freezes cosmetic animation.
-
-**Art credits.** The Coal Crew portraits, tile artwork, machinery, lights,
-gates, traps and golden gift are original pixel drawings authored in TypeScript
-by OpenAI Codex for this project in [art.ts](packages/client/src/factory/art.ts).
-Project use only, with no separate public asset license granted here.
-No third-party assets, attribution obligations or purchases. The approved
-[concepts](docs/VISUAL_DESIGN.md) informed the style only.
-
-**Issue #25 checks** against `ce7c072` included typecheck, 385 Vitest tests,
-lint, formatting and a client build. Headless Edge passed simulated touch
-at 360 and 768 CSS pixels and mouse input at 1280. Checks covered planning,
-role changes, occupied traps, pixel clearing through simulated transitions,
-recovery and four unmount/remount cycles per viewport. Reduced motion was
-tested at 768. Physical devices and live multiplayer transitions remain
-unverified.
+To check cleanup, alternate **Unmount** and **Mount**. After a frame, expect
+zero canvases while unmounted and one angled maze with raised teal walls and
+gold floors while mounted. Check that window and document listener counts
+return to baseline and the animation loop stops after unmount.
 
 Issue #4 verification against main `4b4b699dfcf56f9c8ee41f8f9b7285fbde8e8136`:
 typecheck, 303 Vitest tests, lint, format check and client build passed.

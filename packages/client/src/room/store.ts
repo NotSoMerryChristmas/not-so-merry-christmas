@@ -54,10 +54,13 @@ export function createRoomStore(client: RoomClient) {
     set({ pending, error: null });
     try {
       const result = await request();
-      // On success, stay pending until the matching event arrives.
-      if (!result.ok) set({ pending: null, error: errorMessage(result.code) });
+      // On success, stay pending until the matching event arrives. If an event
+      // (e.g. a lost connection) already ended this request, keep its message.
+      if (!result.ok && state.pending === pending)
+        set({ pending: null, error: errorMessage(result.code) });
     } catch {
-      set({ pending: null, error: errorMessage('INTERNAL_ERROR') });
+      if (state.pending === pending)
+        set({ pending: null, error: errorMessage('INTERNAL_ERROR') });
     }
   }
 
