@@ -349,13 +349,13 @@ export function createLobbyServer(
               now(),
               matchOptions,
             );
-            snapshots = members.map((member) =>
-              initialState(prepared, member.playerId),
-            );
-            // Initialization work must not consume the playable match duration.
+            // Initialization work must not consume the playable match duration or backdate initial tokens.
             prepared.startedAt = now();
             prepared.deadline =
               prepared.startedAt + prepared.balance.matchDurationMs;
+            snapshots = members.map((member) =>
+              initialState(prepared, member.playerId),
+            );
           } catch {
             fail('INTERNAL_ERROR');
             return;

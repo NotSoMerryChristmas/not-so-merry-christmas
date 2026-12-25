@@ -628,6 +628,74 @@ test.each([4999, 5000])(
   },
 );
 
+test.each([0, 4999, 5000])(
+  'initial Operator scan token is issued at post-initialization time and enforces %i ms TTL age',
+  async (age) => {
+    const actual =
+      await vi.importActual<typeof import('./match.js')>('./match.js');
+    let initNow: number | undefined;
+    let scheduledDelay: number | undefined;
+    vi.mocked(initializeMatch).mockImplementationOnce(
+      (playerIds, now, options) => {
+        initNow = now;
+        const prepared = actual.initializeMatch(playerIds, now, options);
+        clock = 6000;
+        return prepared;
+      },
+    );
+    await setup(
+      false,
+      {
+        rows: abilityRows,
+        balance: { ...DEFAULT_BALANCE, operatorRangeTiles: 2 },
+      },
+      (_expire, delay) => {
+        scheduledDelay = delay;
+        return () => {};
+      },
+    );
+    expect(initNow).toBe(0);
+    expect(clock).toBe(6000);
+    expect(canonical().startedAt).toBe(6000);
+    expect(canonical().deadline).toBe(6000 + DEFAULT_BALANCE.matchDurationMs);
+    expect(scheduledDelay).toBe(DEFAULT_BALANCE.matchDurationMs);
+    for (const c of clients) {
+      const initial = states.get(c)![0]!;
+      expect('remainingMs' in initial ? initial.remainingMs : undefined).toBe(
+        DEFAULT_BALANCE.matchDurationMs,
+      );
+    }
+    const operator = clients.find((c) => latest(c).role === 'operator')!;
+    const selection = operatorSelection(operator, 'SE');
+    expect(latest(operator).view).toMatchObject({ trapDirections: ['SE'] });
+    expect(canonical().operatorScans.get(selection.scanToken)?.issuedAt).toBe(
+      6000,
+    );
+    const trapsBefore = structuredClone(canonical().traps);
+    const target = canonical().traps.find((t) => t.x === 3 && t.y === 2)!;
+    clock = 6000 + age;
+    const ack = await request(operator, 'operator:disable', selection);
+    if (age < 5000) {
+      expect(ack).toEqual({ ok: true, requestId: counters.get(operator) });
+      expect(canonical().operatorReadyAt).toBe(
+        clock + DEFAULT_BALANCE.operatorDisableCooldownMs,
+      );
+      expect(
+        canonical().traps.find((t) => t.id === target.id)?.disabledUntil,
+      ).toBe(clock + DEFAULT_BALANCE.operatorDisableDurationMs);
+    } else {
+      expect(ack).toEqual({
+        ok: false,
+        requestId: counters.get(operator),
+        code: 'ACTION_REJECTED',
+      });
+      expect(canonical().operatorReadyAt).toBe(0);
+      expect(canonical().traps).toEqual(trapsBefore);
+    }
+    expect(canonical().operatorScans.has(selection.scanToken)).toBe(false);
+  },
+);
+
 test.each(['removed', 'replaced', 'moved'])(
   'stale %s target has indistinguishable real ACK/cooldown and never retargets',
   async (change) => {
