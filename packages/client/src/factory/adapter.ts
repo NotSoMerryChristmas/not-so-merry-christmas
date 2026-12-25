@@ -1,3 +1,5 @@
+import { backingScale, type Facing } from './art.js';
+import { loadTextures, type Textures } from './textures.js';
 import Phaser from 'phaser';
 import type {
   PhaserAdapter,
@@ -6,14 +8,18 @@ import type {
   Position,
 } from '@nsmc/shared';
 import { drawPlan, extendPath, gridPosition, pickTile } from './planning.js';
-import { dimensions, paint, stepped } from './frame.js';
+import { dimensions, paint, stepped, projectedFacing } from './frame.js';
 
 export function createPhaserAdapter(
   container: HTMLElement,
   callbacks: PhaserCallbacks,
 ): PhaserAdapter {
+  const previousOverflow = container.style.overflow;
+  container.style.overflow = 'auto';
   let view: RenderView | null = null;
   let stepStart = -Infinity;
+  let facing: Facing = 'right';
+  let textures: Textures | null = null;
   let disposed = false;
   let game: Phaser.Game | undefined;
   const canvas = document.createElement('canvas');
@@ -36,9 +42,12 @@ export function createPhaserAdapter(
       if (Math.abs(dx) + Math.abs(dy) !== 1) return;
       const cell = view.cells.find((c) => c.dx === dx && c.dy === dy);
       if (cell?.terrain !== 'walkable') return;
-      return callbacks.onMove(
+      if (dx) facing = dx < 0 ? 'left' : 'right';
+      callbacks.onMove(
         dx === 1 ? 'east' : dx === -1 ? 'west' : dy === 1 ? 'south' : 'north',
       );
+      draw();
+      return;
     }
 
     const tile = pickTile(view.map, bounds, event);
@@ -90,17 +99,22 @@ export function createPhaserAdapter(
   }
 
   function draw() {
-    if (!view || !game || disposed) return;
+    if (!view || !game || disposed || !textures) return;
     const { width, height } = dimensions(view);
-    if (canvas.width !== width || canvas.height !== height)
-      game.scale.resize(width, height);
+    if (
+      canvas.width !== width * backingScale ||
+      canvas.height !== height * backingScale
+    )
+      game.scale.resize(width * backingScale, height * backingScale);
+    canvas.style.width = String(width * backingScale) + 'px';
+    canvas.style.height = String(height * backingScale) + 'px';
     const now = performance.now();
     const elapsed = now - stepStart;
     const step = reduced.matches || elapsed >= 240 ? 0 : elapsed < 120 ? 1 : 2;
     context.save();
     clear();
-    paint(context, view, reduced.matches ? 0 : now, step);
-    if (view.kind === 'navigator') drawPlan(context, path, guess);
+    paint(context, view, reduced.matches ? 0 : now, step, textures, facing);
+    if (view.kind === 'navigator') drawPlan(context, path, guess, backingScale);
     context.restore();
     canvas.style.visibility = 'visible';
   }
@@ -120,8 +134,8 @@ export function createPhaserAdapter(
       parent: container,
       canvas,
       type: Phaser.CANVAS,
-      width: 96,
-      height: 96,
+      width: 96 * backingScale,
+      height: 96 * backingScale,
       transparent: true,
       scene: FactoryScene,
       banner: false,
@@ -137,6 +151,7 @@ export function createPhaserAdapter(
     if (disposed) return;
     if (!next || next.kind !== view?.kind) {
       stepStart = -Infinity;
+      facing = 'right';
       guess = null;
       path.length = 0;
       tool = null;
@@ -144,11 +159,24 @@ export function createPhaserAdapter(
       canvas.style.touchAction = 'auto';
       canvas.style.cursor = 'default';
     } else if (stepped(view, next)) stepStart = performance.now();
+    if (next) facing = projectedFacing(view, next, facing);
     view = next;
     clear();
     canvas.style.visibility = 'hidden';
     if (game?.isRunning) draw();
   }
+  const cancelTextures = loadTextures(
+    (loaded) => {
+      if (!disposed) {
+        textures = loaded;
+        draw();
+      }
+    },
+    () => {
+      if (!disposed) console.error('Factory textures failed to load');
+    },
+  );
+  canvas.style.imageRendering = 'pixelated';
   setView(null);
   return {
     setView,
@@ -174,6 +202,8 @@ export function createPhaserAdapter(
       if (disposed) return;
       setView(null);
       disposed = true;
+      cancelTextures();
+      textures = null;
       cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', press);
       canvas.removeEventListener('pointermove', annotate);
@@ -183,6 +213,7 @@ export function createPhaserAdapter(
       game?.events.off(Phaser.Core.Events.POST_RENDER, draw);
       game?.destroy(true);
       canvas.remove();
+      container.style.overflow = previousOverflow;
       game = undefined;
     },
   };
