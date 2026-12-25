@@ -58,6 +58,10 @@ interface Props {
   readonly callbacks: PhaserCallbacks;
   readonly createAdapter: CreatePhaserAdapter | undefined;
   readonly label: string;
+  /** Thief's 3×3 view is drawn larger and centred; full maps fit the width. */
+  readonly local?: boolean;
+  /** Hides the (already cleared) map box, e.g. during lockdown. */
+  readonly hidden?: boolean;
   /** Receives the mounted adapter (null after destroy) for Navigator tools. */
   readonly onAdapter?: (adapter: PhaserAdapter | null) => void;
 }
@@ -67,6 +71,8 @@ export function MapView({
   callbacks,
   createAdapter,
   label,
+  local = false,
+  hidden = false,
   onAdapter,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -96,10 +102,18 @@ export function MapView({
   }, [createAdapter, source]);
 
   if (!createAdapter)
-    return (
+    return hidden ? null : (
       <p className="map-pending" role="status">
         Map view is not available in this build.
       </p>
     );
-  return <div className="map" ref={container} role="img" aria-label={label} />;
+  return (
+    <div
+      className={local ? 'map map-local' : 'map'}
+      hidden={hidden}
+      ref={container}
+      role="img"
+      aria-label={label}
+    />
+  );
 }

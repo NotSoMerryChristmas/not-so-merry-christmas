@@ -81,6 +81,16 @@ choice is not sent. The Saboteur removes a trap by tapping it or with its Remove
 button; only IDs from its own trap list are sent. Navigator Guess/Path/Clear
 buttons call the adapter's local tools and send nothing.
 
+Styling (#26): `packages/client/src/styles.css` applies the approved Midnight
+Factory palette from [Visual Design](VISUAL_DESIGN.md) with sharp panels and a
+system monospace stack; the pixel font is still TBD, so no font is bundled.
+The menu shows Host a heist / Join a heist / How to play first; name and room
+code inputs appear only after a choice. Maps keep their aspect ratio and fit the
+panel (capped at 70% of the viewport height), so the whole maze is visible
+without sideways scrolling; the Thief's 3×3 view is centred and enlarged, and
+the map box is hidden during lockdown. The conveyor animation stops under
+reduced motion.
+
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.
 

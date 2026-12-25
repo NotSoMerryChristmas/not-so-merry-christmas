@@ -4,18 +4,68 @@ import { expect, test } from 'vitest';
 import { App } from './App.js';
 import type { CreatePhaserAdapter } from './game/MapView.js';
 import { createMockRoomClient } from './room/mockClient.js';
-import { createRoomStore, type OperatorSelection } from './room/store.js';
+import {
+  createRoomStore,
+  type OperatorSelection,
+  type Pending,
+} from './room/store.js';
 import { Finished } from './screens/Finished.js';
 import { Lobby } from './screens/Lobby.js';
+import { MainMenu, type MenuStep } from './screens/MainMenu.js';
 import { formatClock, Match, readiness } from './screens/Match.js';
 
-test('main menu has labelled inputs and both flows', () => {
+test('main menu offers choices first, with no exposed form', () => {
   const store = createRoomStore(createMockRoomClient());
   const html = renderToStaticMarkup(<App store={store} />);
-  expect(html).toContain('for="player-name"');
-  expect(html).toContain('for="room-code"');
-  expect(html).toContain('Create room');
-  expect(html).toContain('Join room');
+  expect(html).toContain('Not So Merry');
+  expect(html).toContain('Steal the gift. Ruin Christmas.');
+  expect(html).toContain('>Host a heist<');
+  expect(html).toContain('>Join a heist<');
+  expect(html).toContain('>How to play<');
+  expect(html).not.toContain('<input');
+});
+
+function menuHtml(step: MenuStep, pending: Pending = null) {
+  return renderToStaticMarkup(
+    <MainMenu
+      name=""
+      returning={false}
+      roomCode=""
+      pending={pending}
+      onNameChange={() => {}}
+      onRoomCodeChange={() => {}}
+      onCreate={() => {}}
+      onJoin={() => {}}
+      initialStep={step}
+    />,
+  );
+}
+
+test('host asks only for a name; join asks for name and room code', () => {
+  const host = menuHtml('host');
+  expect(host).toContain('for="player-name"');
+  expect(host).not.toContain('for="room-code"');
+  expect(host).toContain('>Create room<');
+  expect(host).toContain('>Back<');
+
+  const join = menuHtml('join');
+  expect(join).toContain('for="player-name"');
+  expect(join).toContain('for="room-code"');
+  expect(join).toContain('>Join room<');
+});
+
+test('a pending request keeps inputs focusable and disables Back', () => {
+  const html = menuHtml('host', 'create');
+  expect(html).toContain('readOnly=""');
+  expect(html).toContain('Creating room…');
+  expect(html).toMatch(/aria-disabled="true"[^>]*>Back</);
+});
+
+test('how to play explains the four roles and the win conditions', () => {
+  const html = menuHtml('help');
+  for (const role of ['Thief', 'Navigator', 'Operator', 'Saboteur'])
+    expect(html).toContain(role);
+  expect(html).toContain('10-minute timer');
 });
 
 test('lobby marks host and self, and renders names as text', () => {
@@ -137,6 +187,20 @@ test('locked heist screen shows no timer, map or controls', () => {
   expect(html).toContain('Lockdown!');
   expect(html).not.toContain('Time left');
   expect(html).not.toContain('>North<');
+  // The cleared map box stays mounted but is hidden until recovery.
+  const withMap = matchHtml(
+    {
+      matchId: 'm1',
+      phase: 'playing',
+      role: 'thief',
+      view: { kind: 'locked' },
+    },
+    null,
+    () => {
+      throw new Error('static render does not mount the map');
+    },
+  );
+  expect(withMap).toMatch(/class="map map-local" hidden=""/);
 });
 
 test('operator sees only scanner directions and readiness, no map', () => {

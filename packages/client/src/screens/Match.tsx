@@ -140,6 +140,8 @@ export function Match(props: Props) {
           callbacks={callbacks}
           createAdapter={props.createAdapter}
           label={`${ROLE_NAMES[match.role]} map`}
+          local={match.role === 'thief'}
+          hidden={!active}
           onAdapter={onAdapter}
         />
       )}
