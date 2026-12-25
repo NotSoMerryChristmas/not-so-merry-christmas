@@ -91,6 +91,35 @@ without sideways scrolling; the Thief's 3×3 view is centred and enlarged, and
 the map box is hidden during lockdown. The conveyor animation stops under
 reduced motion.
 
+### Interface accessibility and layout checks (#26)
+
+Keyboard and focus:
+
+- Every control is a native button, input, select or form with a visible
+  label or accessible name; focus shows a 3px cream outline.
+- Menu: a choice moves focus to the name field; Back and returning from a
+  lobby focus Host a heist. Lobby, role and result screens focus their heading.
+- Thief: arrow keys/WASD or the four buttons. Operator: Tab to a detected
+  direction, Enter to select, then Disable trap. Saboteur: Column/Row selects
+  and Place trap, Remove per trap, Lock per door.
+- When lockdown removes the focused control, focus moves to the lockdown
+  message; when recovery removes the message, focus returns to the role heading.
+
+Layout: maps fit the panel; Zoom in draws Navigator/Saboteur tiles at about
+44px and scrolls the map box, not the page. Measured in headless Chrome with
+canvases at the adapter's sizes: at 375px wide a 21×21 map fits as 281px
+(about 13px tiles) or 924px zoomed; at 1280px it fits as 630px.
+
+Text and control contrast (WCAG 2.x ratios for the theme colours): text on
+panel 11.2:1, primary button text 6.4:1, gold labels/links 7.4:1, hint text
+8.4:1, error text 11.9:1; the small red title line is 4.1:1 and is kept at
+bold large-text size; input borders 3.2:1 and secondary button borders 3.8:1.
+
+Remaining limitations: Navigator Guess/Path drawing is pointer-only (adapter
+input); focus handling is checked manually because the client tests run in a
+plain Node environment without a DOM; physical phones and screen readers are
+not yet verified; the final pixel font is TBD.
+
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.
 

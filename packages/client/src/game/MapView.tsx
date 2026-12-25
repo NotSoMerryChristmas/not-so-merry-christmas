@@ -1,5 +1,5 @@
 import type { PhaserAdapter, PhaserCallbacks, RenderView } from '@nsmc/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { selectMap, type RoomState } from '../room/store.js';
 
 /** Client-side factory from CONTRACTS.md; implemented by the Phaser owner (#25). */
@@ -62,6 +62,10 @@ interface Props {
   readonly local?: boolean;
   /** Hides the (already cleared) map box, e.g. during lockdown. */
   readonly hidden?: boolean;
+  /** Draw full maps at a fixed, tappable tile size and scroll the box. */
+  readonly zoomed?: boolean;
+  /** Map width in tiles, for the zoomed size. */
+  readonly columns?: number;
   /** Receives the mounted adapter (null after destroy) for Navigator tools. */
   readonly onAdapter?: (adapter: PhaserAdapter | null) => void;
 }
@@ -73,6 +77,8 @@ export function MapView({
   label,
   local = false,
   hidden = false,
+  zoomed = false,
+  columns,
   onAdapter,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -109,7 +115,12 @@ export function MapView({
     );
   return (
     <div
-      className={local ? 'map map-local' : 'map'}
+      className={local ? 'map map-local' : zoomed ? 'map map-zoomed' : 'map'}
+      style={
+        columns === undefined
+          ? undefined
+          : ({ '--columns': columns } as CSSProperties)
+      }
       hidden={hidden}
       ref={container}
       role="img"

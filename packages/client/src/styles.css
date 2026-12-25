@@ -116,9 +116,10 @@ main.menu-screen {
   font-size: clamp(1.4rem, 6vw, 2.4rem);
   margin-bottom: 0.5rem;
 }
+/* 0.9rem keeps the red line at large-text size (bold, at least 18.7px). */
 .wide .title,
 main:not(.menu-screen) .title {
-  font-size: 0.8rem;
+  font-size: 0.9rem;
 }
 
 h2 {
@@ -186,12 +187,22 @@ button {
   border-radius: 0;
   font: inherit;
 }
-input {
-  border: 3px solid #506868;
+input,
+select {
+  border: 3px solid #607a79;
   background: var(--bg);
   color: var(--text);
 }
-input:focus {
+select {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+input:focus,
+select:focus {
   border-color: var(--gold);
 }
 button {
@@ -321,6 +332,17 @@ li {
 .map[hidden] {
   display: none;
 }
+/* Zoomed: about 44px tiles for precise taps; the box scrolls instead. */
+.map-zoomed {
+  place-items: start;
+  max-height: 70vh;
+  overflow: auto;
+}
+.map-zoomed canvas {
+  width: calc(var(--columns, 21) * 2.75rem) !important;
+  max-width: none;
+  max-height: none;
+}
 .map-local canvas {
   width: min(100%, 18rem) !important;
   max-height: none;
@@ -388,6 +410,23 @@ li {
 .tools button[aria-pressed='true'] {
   outline: 3px solid var(--gold);
   outline-offset: -6px;
+}
+.map-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+.place {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.5rem;
+  align-items: end;
+}
+.place label {
+  margin: 0;
+}
+.place button,
+.place .hint {
+  grid-column: 1 / -1;
 }
 button.small {
   width: auto;

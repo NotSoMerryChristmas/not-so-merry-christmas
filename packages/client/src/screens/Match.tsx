@@ -114,6 +114,26 @@ export function Match(props: Props) {
     adapter.current = next;
     setAdapterVersion((version) => version + 1);
   };
+  const [zoomed, setZoomed] = useState(false);
+  const fullMap =
+    active?.view.kind === 'navigator' || active?.view.kind === 'saboteur'
+      ? active.view.map
+      : null;
+
+  // Lockdown removes the focused control; recovery removes the message. Send
+  // focus somewhere meaningful instead of letting it fall to the page.
+  const lockdown = useRef<HTMLParagraphElement>(null);
+  const locked = active === null;
+  const lockChanged = useRef(false);
+  useEffect(() => {
+    if (!lockChanged.current) {
+      lockChanged.current = true;
+      return;
+    }
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    (locked ? lockdown.current : heading.current)?.focus();
+  }, [locked]);
 
   return (
     <section aria-labelledby="match-title" className="match">
@@ -126,7 +146,7 @@ export function Match(props: Props) {
           Time left: <strong>{formatClock(active.remainingMs)}</strong>
         </p>
       ) : (
-        <p className="lockdown" role="status">
+        <p className="lockdown" role="status" tabIndex={-1} ref={lockdown}>
           Lockdown! A trap was triggered. Your controls return when it ends.
         </p>
       )}
@@ -134,6 +154,18 @@ export function Match(props: Props) {
         {props.actionError && <p className="error">{props.actionError}</p>}
       </div>
 
+      {fullMap && props.createAdapter && (
+        <div className="map-bar">
+          <button
+            type="button"
+            className="secondary small"
+            aria-pressed={zoomed}
+            onClick={() => setZoomed(!zoomed)}
+          >
+            {zoomed ? 'Fit map' : 'Zoom in'}
+          </button>
+        </div>
+      )}
       {match.role !== 'operator' && (
         <MapView
           source={props.mapSource}
@@ -142,6 +174,8 @@ export function Match(props: Props) {
           label={`${ROLE_NAMES[match.role]} map`}
           local={match.role === 'thief'}
           hidden={!active}
+          zoomed={zoomed && fullMap !== null}
+          {...(fullMap ? { columns: fullMap.width } : {})}
           onAdapter={onAdapter}
         />
       )}
@@ -169,6 +203,7 @@ export function Match(props: Props) {
         <SaboteurPanel
           view={active.view}
           onLockDoor={props.onLockDoor}
+          onPlaceTrap={props.onPlaceTrap}
           onRemoveTrap={props.onRemoveTrap}
         />
       )}
@@ -393,13 +428,72 @@ function NavigatorTools({
   );
 }
 
+/**
+ * Keyboard (and small-screen) alternative to tapping the map: pick a column and
+ * row. The server still decides whether the tile is a legal placement.
+ */
+function PlaceTrap({
+  view,
+  onPlaceTrap,
+}: {
+  readonly view: SaboteurView;
+  readonly onPlaceTrap: (position: Position) => void;
+}) {
+  const [x, setX] = useState(0);
+  const [y, setY] = useState(0);
+  const full = view.traps.length >= view.maxTraps;
+  const ready = view.trapPlacementCooldownMs <= 0 && !full;
+  const range = (count: number) => Array.from({ length: count }, (_, i) => i);
+  return (
+    <form
+      className="place"
+      aria-label="Place a trap by tile"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready) onPlaceTrap({ x, y });
+      }}
+    >
+      <label htmlFor="trap-x">Column</label>
+      <label htmlFor="trap-y">Row</label>
+      <select
+        id="trap-x"
+        value={x}
+        onChange={(event) => setX(Number(event.target.value))}
+      >
+        {range(view.map.width).map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <select
+        id="trap-y"
+        value={y}
+        onChange={(event) => setY(Number(event.target.value))}
+      >
+        {range(view.map.height).map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <button type="submit" className="secondary" aria-disabled={!ready}>
+        Place trap at ({x}, {y})
+      </button>
+      {full && <p className="hint">All {view.maxTraps} traps are placed.</p>}
+    </form>
+  );
+}
+
 function SaboteurPanel({
   view,
   onLockDoor,
+  onPlaceTrap,
   onRemoveTrap,
 }: {
   readonly view: SaboteurView;
   readonly onLockDoor: (doorId: DoorId) => void;
+  readonly onPlaceTrap: (position: Position) => void;
   readonly onRemoveTrap: (trapId: TrapId) => void;
 }) {
   const lockReady = view.doorLockCooldownMs <= 0;
@@ -411,9 +505,11 @@ function SaboteurPanel({
         {readiness(view.trapPlacementCooldownMs, 'You can place a trap.')}
       </p>
       <p className="hint">
-        Select an empty floor tile on the map to place a trap, or a trap to
-        remove it. Removing does not shorten the placement wait.
+        Select an empty floor tile on the map, or choose a column and row, to
+        place a trap. Select a trap to remove it. Removing does not shorten the
+        placement wait.
       </p>
+      <PlaceTrap view={view} onPlaceTrap={onPlaceTrap} />
       <ul aria-label="Traps">
         {view.traps.map((trap) => (
           <li key={trap.id}>
