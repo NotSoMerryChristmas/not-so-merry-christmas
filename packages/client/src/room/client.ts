@@ -8,6 +8,8 @@ import type {
   Position,
   RoomClosed,
   RoomJoined,
+  TrapDirection,
+  TrapId,
 } from '@nsmc/shared';
 
 export type RoomResult =
@@ -35,5 +37,8 @@ export interface RoomClient {
   move(direction: Direction): Promise<RoomResult>;
   placeTrap(position: Position): Promise<RoomResult>;
   lockDoor(doorId: DoorId): Promise<RoomResult>;
+  /** Operator disable for a direction of the scan that issued scanToken. */
+  disable(direction: TrapDirection, scanToken: string): Promise<RoomResult>;
+  removeTrap(trapId: TrapId): Promise<RoomResult>;
   subscribe(listener: (event: RoomEvent) => void): () => void;
 }

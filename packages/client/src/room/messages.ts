@@ -38,3 +38,13 @@ export function startErrorMessage(code: ErrorCode): string {
 export function actionErrorMessage(code: ErrorCode): string {
   return actionMessages[code] ?? messages[code] ?? fallback;
 }
+
+/**
+ * A rejected selection never says why: the trap may have moved, been removed
+ * or the scan expired, and none of that is the Operator's to know.
+ */
+export function disableErrorMessage(code: ErrorCode): string {
+  return code === 'ACTION_REJECTED'
+    ? 'Selection expired or unavailable. Select a direction again.'
+    : actionErrorMessage(code);
+}

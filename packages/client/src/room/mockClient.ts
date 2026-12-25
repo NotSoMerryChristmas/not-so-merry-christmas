@@ -80,6 +80,8 @@ export function createMockRoomClient(delayMs = 700): RoomClient {
     move: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
     placeTrap: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
     lockDoor: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
+    disable: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
+    removeTrap: async () => ({ ok: false, code: 'NOT_IN_ROOM' }),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

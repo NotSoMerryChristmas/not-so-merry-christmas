@@ -139,6 +139,18 @@ export function createSocketRoomClient(
       send((current, requestId, ack) =>
         current.emit('saboteur:lock-door', { requestId, doorId }, ack),
       ),
+    disable: (direction, scanToken) =>
+      send((current, requestId, ack) =>
+        current.emit(
+          'operator:disable',
+          { requestId, direction, scanToken },
+          ack,
+        ),
+      ),
+    removeTrap: (trapId) =>
+      send((current, requestId, ack) =>
+        current.emit('saboteur:remove-trap', { requestId, trapId }, ack),
+      ),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
