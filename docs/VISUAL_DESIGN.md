@@ -256,5 +256,5 @@ invent approved assets or silently change established gameplay decisions.
 Operator trap and locked-door direction indicators must be visually distinct.
 Door unlock uses the existing local scan range/token and shared Operator cooldown;
 see [Contracts](CONTRACTS.md#permanent-door-lock-and-directional-unlock-59).
-New radar/unlock UI is a subsequent coordinated integration task. Navigator gates
+Live radar/unlock controls are connected; final visual/human verification remains pending. Navigator gates
 remain neutral; Thief receives only local blocked/walkable terrain and cannot unlock.

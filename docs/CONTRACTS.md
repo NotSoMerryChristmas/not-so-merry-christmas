@@ -2,7 +2,8 @@
 
 Status: implemented four-player server/shared wire baseline, including the #35
 migration specified in #34. Phaser Navigator tools run in the development preview.
-Live React selection/removal controls and integration remain pending.
+Live React role controls, including token-bound door unlock, are connected;
+final same-revision visual/human integration verification remains pending.
 [GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) distinguish remaining targets.
 
 ## Permanent door lock and directional unlock (#59)
@@ -44,9 +45,12 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
   is unchanged. All installed traps and every permanent lock block safe-route
   validation; an unlock only removes an obstacle. No automatic opening timer.
 - Existing renderer, Saboteur lock state/button and audio lock-confirmation
-  consumers use boolean lock state. New Operator radar/unlock UI and associated
-  sound decisions are a subsequent affected-owner integration task; do not infer
-  completion of those controls from shared declarations.
+  consumers use boolean lock state. Operator client transport/store now dispatch unlock, and the radar separates trap
+  and locked-door targets. Selection retains kind, original scanToken, receivedAt
+  and expiresAt across snapshots. Shared cooldown/in-flight gating applies to
+  either action. Missing/expired selections are never auto-refreshed. Unlock is
+  intentionally silent and cancels pending disable audio attribution; ACK alone
+  cannot trigger a cue. Final UI integration/review and human tests remain gates.
 
 ## Approved target versus current baseline
 

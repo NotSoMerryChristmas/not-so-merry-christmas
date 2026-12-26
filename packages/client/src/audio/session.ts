@@ -160,6 +160,10 @@ export function withAudio(
         client.disable(direction, scanToken),
       );
     },
+    unlockDoor(direction, scanToken) {
+      session.cancelPending();
+      return client.unlockDoor(direction, scanToken);
+    },
     removeTrap(id) {
       return session.action('remove', () => client.removeTrap(id), id);
     },

@@ -118,6 +118,6 @@ requirements or release blockers. See [MVP](MVP.md) and [Roadmap](ROADMAP.md).
 
 Shared/server now define token-bound Operator unlock and boolean Saboteur lock
 state with relock-protection duration. Existing render/audio/lock-control consumers
-are migrated together. New Operator UI integration remains separate; coordinate
+are migrated together. Operator transport/store/radar integration is included; coordinate
 with active frontend PRs and deploy the reviewed revision atomically after that
 work. No sentinel lock duration, automatic opening timer or new service is used.

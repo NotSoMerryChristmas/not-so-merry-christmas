@@ -69,8 +69,8 @@ post-hackathon possibilities only; none is an active requirement or release gate
   Selects the original scanned lock to open it; trap disable and unlock share
   one 10-second cooldown and the existing 5-second opaque selection lifetime.
   An effectively opened door cannot be relocked for 5 seconds. Valid stale
-  selections consume cooldown with no effect or retargeting. Unlock controls
-  remain a subsequent client integration task.
+  selections consume cooldown with no effect or retargeting. Unlock controls use separate labelled door-direction choices and the same
+  selection lifetime as trap disable; final human/UI verification remains pending.
 - Does not have access to the complete maze.
 
 ### Saboteur
