@@ -91,10 +91,12 @@ export function App({ store, createAdapter }: Props) {
           .join(' ') || undefined
       }
     >
-      <h1 className="title">
-        <span className="title-top">Not So Merry</span>{' '}
-        <span className="title-bottom">Christmas</span>
-      </h1>
+      {state.session && (
+        <h1 className="title">
+          <span className="title-top">Not So Merry</span>{' '}
+          <span className="title-bottom">Christmas</span>
+        </h1>
+      )}
       {/* Always mounted so screen readers notice when the message appears. */}
       <div role="alert">
         {state.error && <p className="error">{state.error}</p>}

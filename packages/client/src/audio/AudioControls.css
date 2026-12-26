@@ -1,30 +1,41 @@
 .audio-settings {
   box-sizing: border-box;
-  width: min(18rem, 100%);
-  margin: 0 0 0 auto;
-  padding: 0.5rem;
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 20;
+  width: 2.75rem;
   color: #f1dfb9;
   font-family: monospace;
 }
-.audio-settings details {
+/* Fixed-size toggle; opening the panel never shifts menu content. */
+.audio-settings .audio-settings-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   border: 2px solid #d8b36d;
-  background: #101d24;
-  box-shadow: inset 0 0 0 2px #283b38;
-}
-.audio-settings summary {
-  padding: 0.65rem;
-  cursor: pointer;
-  text-align: right;
-  font-weight: bold;
-  min-height: 2.75rem;
-  box-sizing: border-box;
+  background: #192a30;
+  color: #d9bc83;
+  box-shadow: none;
 }
 .audio-settings-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(18rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
   display: grid;
   gap: 0.6rem;
   padding: 0.65rem;
-  border-top: 1px solid #d8b36d;
+  border: 2px solid #d8b36d;
   background: #283b38;
+}
+.audio-settings-panel[hidden] {
+  display: none;
 }
 .audio-settings button {
   margin: 0;
@@ -45,7 +56,7 @@
   min-width: 0;
   accent-color: #d8b36d;
 }
-.audio-settings :is(summary, button, input):focus-visible {
+.audio-settings :is(button, input):focus-visible {
   outline: 3px solid #f1dfb9;
   outline-offset: 3px;
 }
