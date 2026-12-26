@@ -34,7 +34,7 @@ export function App({ store, createAdapter }: Props) {
       return (
         <MainMenu
           name={name}
-          focusName={visitedLobby.current}
+          returning={visitedLobby.current}
           roomCode={roomCode}
           pending={state.pending}
           onNameChange={setName}
@@ -84,9 +84,16 @@ export function App({ store, createAdapter }: Props) {
   }
 
   return (
-    <main className={state.match ? 'wide' : undefined}>
-      <h1>
-        <span aria-hidden="true">🎄 </span>Not So Merry Christmas
+    <main
+      className={
+        [state.match && 'wide', !state.session && 'menu-screen']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
+    >
+      <h1 className="title">
+        <span className="title-top">Not So Merry</span>{' '}
+        <span className="title-bottom">Christmas</span>
       </h1>
       {/* Always mounted so screen readers notice when the message appears. */}
       <div role="alert">
