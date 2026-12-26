@@ -2,6 +2,10 @@
 
 **Steal the gift. Ruin Christmas.**
 
+**[Play online](https://not-so-merry-christmas.onrender.com)** — free hosting may
+need about a minute to wake up. Create a room, share its code with three friends,
+and start when all four have joined. Use external voice communication.
+
 A browser-based Christmas heist for four players: three teammates with different
 information face one Saboteur inside a dark gift factory. The Thief sees only
 nearby corridors, the Navigator guides by voice, and the Operator warns about
@@ -21,7 +25,7 @@ reconnect recovery.
 | ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Thief**     | Immediate 3×3 terrain and local wall motifs, no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
 | **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states       | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
-| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances   | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
+| **Operator**  | Nearby trap and locked-door radar; no global map, absolute position or trap IDs   | Select a radar target and disable a trap or unlock a door within the 5-second scan window; both actions share a 10-second cooldown        |
 | **Saboteur**  | Full maze, live Thief position, traps and door states                                                 | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
@@ -31,8 +35,7 @@ team-wide lockdown**: heist controls and information disappear while the timer
 continues; Saboteur stays active. Disconnecting or leaving during play cancels
 the room rather than declaring a winner.
 
-Directional door unlock is connected through the client transport/store and
-separate labelled radar targets; final human/UI integration verification is pending. Existing lock displays use permanent lock state.
+Locked doors remain locked until the Operator unlocks them.
 
 Server ability defaults are 5-second selected-trap disable / 10-second Operator
 cooldown, 10 initial / 15 maximum installed traps, 10-second placement cooldown,
@@ -74,7 +77,7 @@ For a single-machine check, use four separate browser windows/tabs. Four-person
 play needs four human players; extra local windows are not that validation.
 The development server is loopback-only and Vite proxies `/socket.io` to
 `127.0.0.1:3001`; these instructions do not expose it to remote devices. Remote
-play requires the separately authorized deployment in #21. Rooms exist only in
+play is available through the live link above. Rooms exist only in
 memory and are lost on server restart. Stop servers with Ctrl+C; restart the
 development server after server edits.
 
@@ -83,21 +86,13 @@ verification records are in the [Developer Guide](docs/DEVELOPER_GUIDE.md).
 
 ## Current implementation status
 
-This is a project in development, **not a release-ready submission**.
-
-- **Implemented:** authoritative rooms, unique random roles, private 21×21 maze
-  and spawn, movement, role-specific snapshots, abilities, trap removal,
-  lockdown/recovery, timer and terminal results; live menu/lobby, role screens,
-  Phaser maps and PNG artwork are integrated at the foundation level.
-- **#26 in progress:** Operator selection/expiry, Saboteur removal and Navigator
-  planning controls are live; interface polish and accessibility checks remain.
-- **Pending #27:** audio playback, volume/mute and lifecycle/privacy integration.
-  Original audio assets are prepared; their presence is not completed audio support.
-- **#14 remains open:** backend bot/wire/bundle tests are merged; final same-revision
-  client information-boundary verification remains. See [test coverage and limits](docs/MULTIPLAYER_TESTING.md).
-- **#20, #21 and #28 remain open:** integrated human playtesting/fixes, authorized
-  deployment and deployed smoke tests, then final balancing/readiness. No verified
-  public live URL is available in this documentation.
+The four-player hackathon build is deployed on Render Free. Local four-session
+playtesting, automated regressions and owner-confirmed live multiplayer smoke
+support this submission. Four distinct human testers, detailed deployed network
+inspection and 8/12-player load tests are not verified. Rooms are in memory;
+free hosting can sleep or restart, and reconnect recovery is not supported.
+See [multiplayer verification](docs/MULTIPLAYER_TESTING.md) and the
+[deployment runbook](docs/DEPLOYMENT.md).
 
 ## Architecture and stack
 
@@ -132,7 +127,8 @@ distribution. See [wall decorations and visibility](docs/ISSUE_73_DECOR_REVIEW.m
 The prepared [audio pack](assets/audio/README.md) records original composition,
 arrangement and synthesis/effects authored by OpenAI Codex in `assets/audio/render.ts`,
 without external samples/recordings or third-party scores. It declares project
-use, not a public redistribution license; integration remains pending #27.
+use, not a public redistribution license. Audio is integrated; browsers may
+require a user interaction before playback.
 
 [Visual references](docs/VISUAL_DESIGN.md) guide atmosphere and composition, not
 authoritative map layouts or production-ready assets. Krillion is an interface
