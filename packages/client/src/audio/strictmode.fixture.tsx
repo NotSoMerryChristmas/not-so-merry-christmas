@@ -84,7 +84,42 @@ const run = async () => {
       cycles.join(',') === 'setup,cleanup,setup',
       'StrictMode effects did not replay',
     );
-    const buttons = element.querySelectorAll('button');
+    const toggle = element.querySelector<HTMLButtonElement>(
+      '[aria-label="Sound settings"]',
+    )!;
+    const panel = element.querySelector<HTMLDivElement>(
+      '.audio-settings-panel',
+    )!;
+    check(
+      toggle.getAttribute('aria-expanded') === 'false' && panel.hidden,
+      'panel did not start closed',
+    );
+    check(
+      toggle.getAttribute('aria-controls') === panel.id,
+      'toggle controls wrong panel',
+    );
+    await act(async () => {
+      toggle.click();
+    });
+    check(
+      toggle.getAttribute('aria-expanded') === 'true' && !panel.hidden,
+      'panel did not open',
+    );
+    const buttons = panel.querySelectorAll('button');
+    buttons[0]?.focus();
+    await act(async () => {
+      buttons[0]?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+    check(
+      panel.hidden && toggle.getAttribute('aria-expanded') === 'false',
+      'Escape did not close panel',
+    );
+    check(document.activeElement === toggle, 'Escape did not restore focus');
+    await act(async () => {
+      toggle.click();
+    });
     await act(async () => {
       (buttons[0] as HTMLButtonElement).click();
     });

@@ -5,7 +5,18 @@ composition, palette and UI direction, not pixel-perfect implementation, canonic
 map layouts or production-ready assets. Written design rules take precedence over
 inconsistent image details. Exact fonts and final sprite assets remain pending.
 
-## Approved main menu reference
+## Approved final main menu reference
+
+![Approved final main menu](design/main-menu-reference.svg)
+
+The owner-supplied final SVG supersedes the earlier PNG menu composition below.
+It is preserved unchanged from `main-menu-reference-final.svg`. Client decorative
+SVGs in `packages/client/src/screens/art/` extract its lights and vault/character
+artwork without redrawing them; menu actions remain real React controls. No
+external assets or generated artwork were added. The seven-minute menu caption
+matches the current server-authoritative match duration.
+
+## Earlier main menu concept
 
 ![Approved main menu concept](design/main-menu-reference.png)
 
