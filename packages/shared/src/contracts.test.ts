@@ -234,8 +234,9 @@ test('represents a static authorized map without private runtime fields', () => 
 });
 
 test('migration has exact request and local adapter boundaries', () => {
-  expect(DEFAULT_BALANCE.initialTrapCount).toBe(6);
-  expect(DEFAULT_BALANCE.maxTraps).toBe(10);
+  expect(DEFAULT_BALANCE.initialTrapCount).toBe(10);
+  expect(DEFAULT_BALANCE.minSpawnDistanceMoves).toBe(35);
+  expect(DEFAULT_BALANCE.maxTraps).toBe(15);
   expect(FOUR_PLAYER_RULES.operatorScanTtlMs).toBe(5000);
   expect(FOUR_PLAYER_RULES.operatorScanCacheLimit).toBe(51);
   expectTypeOf<keyof OperatorDisableRequest>().toEqualTypeOf<

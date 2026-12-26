@@ -57,7 +57,7 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
 | Area            | Implemented baseline retained here                                | Approved target / follow-up                                                          |
 | --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | Token-bound trap/door selection and expiry UI connected; human verification pending  |
-| Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                     |
+| Trap counts     | 10 initial / 15 maximum defaults                                  | Initial playtesting values, subject to balancing                                     |
 | Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Map and labelled removal controls connected; human verification pending              |
 | Navigator tools | Client-only guess and path overlays in the preview                | Live local Guess/Path/Clear tools connected; human verification pending              |
 | Presentation    | Live top-down square grid, fit/zoom presentation                  | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change |
@@ -141,7 +141,7 @@ MapDto/TrapDto fields, readonly arrays and role/view discrimination remain exact
 | ClientToServerEvents | Replace operator:disable request type; add saboteur:remove-trap(request: RemoveTrapRequest, ack: Acknowledge) |
 | PhaserCallbacks      | Add onRemoveTrap(trapId: TrapId): void; only Saboteur UI supplies IDs already in its authorized TrapDto list  |
 | PhaserAdapter        | Add the client-only Navigator methods below; no wire event or Navigator DTO field                             |
-| Gameplay defaults    | initialTrapCount 6, maxTraps 10; initial playtesting values subject to balancing                              |
+| Gameplay defaults    | initialTrapCount 10, maxTraps 15; initial playtesting values subject to balancing                             |
 | Protocol constants   | operatorScanTtlMs 5000; operatorScanCacheLimit 51, under FOUR_PLAYER_RULES                                    |
 
 No new ACK/error fields or server event names. Operator receives no trap IDs,
@@ -327,7 +327,7 @@ Required implementation acceptance evidence:
   identical success/cooldown output; unknown/expired scans reject without cooldown.
 - Removal of initial/active/disabled/occupied-cell traps, repeated/unknown IDs,
   slot accounting, no placement cooldown refund and preserved route checks.
-- Actual initialization with 6 traps / capacity 10, malformed maps/configuration,
+- Actual initialization with 10 traps / capacity 15, malformed maps/configuration,
   distinct initial traps, protected 3x3 and trap-free reserved route. Verify the
   real initializer rather than only independently counting candidate pools.
 - Exact active/locked role allowlists including scanToken/maxTraps deltas,
@@ -510,17 +510,21 @@ before a map can start. No map geometry/seed/hash is exported in public defaults
 
 Initial placement must be finite and valid, with no unbounded random retry:
 
-1. For each floor other than gift, find a shortest route to gift with doors open
+1. Compute static BFS shortest-path distances to gift with doors open; traps and
+   live door locks never increase this distance. Consider only floor spawn cells
+   other than gift at least minSpawnDistanceMoves (default 35) edges away.
+   For each qualifying floor, find a shortest route to gift with doors open
    (cardinal search, ties north/east/south/west). Discard unreachable candidates.
 2. Reserve that route plus the spawn's complete 3x3 neighborhood from initial
    trap placement. Eligible trap cells are reachable floor cells outside those
    reservations, not gift/doors. A spawn is valid only if this pool has at least
    initialTrapCount distinct cells.
 3. Choose uniformly among valid spawns; choose initialTrapCount distinct cells
-   without replacement from its pool. Default is six traps, active immediately.
+   without replacement from its pool. Default is ten traps, active immediately.
    No role sees the candidate pool, reserved route, random seed, or spawn except
    the Saboteur's permitted current position.
-4. If no valid spawn exists or configuration/map validation fails, do not start or
+4. If no valid spawn exists or configuration/map validation fails, never lower
+   minSpawnDistanceMoves or change the map as a fallback. Do not start or
    partially assign roles; report generic INTERNAL_ERROR. Test malformed maps
    and insufficient pools in future mechanics work.
 
@@ -540,7 +544,9 @@ DEFAULT_BALANCE in balance.ts centralizes public configurable provisional values
 600,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
 / range 1 tile;
 trap placement cooldown 10,000 ms; door relock protection **5,000 ms / lock cooldown 15,000 ms**;
-initial/max traps 6/10. Server chooses effective values once at match start, checks
+initial/max traps 10/15 and minSpawnDistanceMoves 35. Disabled traps still count
+toward installed capacity; initially five additional slots are available. No
+player move budget is imposed. Server chooses effective values once at match start, checks
 positive safe integers and initial <= max, and never accepts overrides from a
 client. Tests may supply alternate server configuration. Confirmed lockdown is
 10,000 ms in FOUR_PLAYER_RULES, not a balancing knob. Other rule/protocol constants
@@ -664,7 +670,7 @@ endpoints, client query flags, bundled maps, or authoritative bots in matches.
 
 Required integration checks after implementation:
 
-- Seeded maps: every spawn valid, six distinct initial traps outside protected
+- Seeded maps: every spawn valid, ten distinct initial traps outside protected
   cells; invalid geometry/pools fail atomically; placements/locks preserve a route.
 - Strict payloads: extra actor/role/position keys, invalid IDs, cross-room actions,
   malformed targets, stale requests, cooldown/rate/lockdown bypass.

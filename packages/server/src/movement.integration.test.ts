@@ -528,7 +528,7 @@ test('directional protocol validates exact payloads/arity, consumes IDs and igno
   if (state.kind !== 'saboteur' || before.kind !== 'saboteur')
     throw new Error('Wrong role');
   expect(state.traps).toEqual(before.traps);
-  expect(canonical().traps).toHaveLength(6);
+  expect(canonical().traps).toHaveLength(10);
   // The ACK-bearing control above proved the no-ACK packet did not consume id.
   expect(
     (
@@ -595,8 +595,8 @@ test('real selected target disable, replay rejection and removal preserve ACK/ca
   await tick(2200);
   const sb = latest(saboteur).view;
   if (sb.kind !== 'saboteur') throw new Error('Wrong role');
-  expect(sb.maxTraps).toBe(10);
-  expect(sb.traps).toHaveLength(5);
+  expect(sb.maxTraps).toBe(15);
+  expect(sb.traps).toHaveLength(9);
   expect({ ...latest(navigator), remainingMs: navBefore.remainingMs }).toEqual(
     navBefore,
   );

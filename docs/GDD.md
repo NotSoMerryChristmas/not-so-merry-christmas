@@ -109,7 +109,8 @@ the hackathon game. Existing consumed-trap and safe-route protections remain.
 | ----------------------- | ---------------- | -------------------------------------------------------------- |
 | Match duration          | 7 minutes        | Subject to playtesting                                         |
 | Thief movement cooldown | 1 second         | Proposed initial value; subject to playtesting                 |
-| Initial / maximum traps | 6 / 10           | Implemented initial playtesting defaults; subject to balancing |
+| Minimum spawn route     | 35 moves         | Static BFS with open doors; starting position only             |
+| Initial / maximum traps | 10 / 15          | Implemented initial playtesting defaults; subject to balancing |
 
 The 10-second lockdown is an established rule, not a provisional balancing value.
 Current implementation defaults are centralized in
@@ -125,8 +126,11 @@ These defaults resolve the corresponding four-player questions:
 
 - One server-private authored 21x21 wall-heavy map, valid random spawn and finite
   initial trap placement preserving a safe route. Existing implementation uses
-  six initial traps and permits ten installed traps. Initializer tests verify
-  protected neighborhoods, sufficient pools and reserved safe routes.
+  ten initial traps and permits fifteen installed traps. Initializer tests verify
+  protected neighborhoods, sufficient pools and reserved safe routes. Initial
+  spawn distance is at least 35 static BFS moves from gift (doors open), selected
+  randomly among 20 qualifying authored-map floor cells at distances 35-42.
+  This limits only starting position, never total player movement.
 - No wall occlusion inside the immediate 3x3 Thief view. Local blocked or walkable
   cells can show repeated wall motifs (#73). No remembered map or global coordinates.
 - External voice communication; no accounts, in-game chat or reconnect recovery.

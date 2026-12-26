@@ -81,7 +81,7 @@ export function fixture(role: Example, alternate: boolean): RenderView | null {
     case 'saboteur':
       return {
         kind: 'saboteur',
-        maxTraps: 10,
+        maxTraps: 15,
         map,
         gift,
         thiefPosition: { x: alternate ? 2 : 1, y: 1 },

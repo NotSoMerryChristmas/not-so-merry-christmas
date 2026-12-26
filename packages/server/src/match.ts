@@ -143,7 +143,12 @@ export function initializeMatch(
         floors.push({ x, y });
     }),
   );
+  // Static BFS counts cardinal edges, with doors open and no dynamic obstacles.
+  // This private distance filter never enters role projections.
+  const giftPaths = reachablePaths(map, map.gift);
   const candidates = floors.flatMap((spawn) => {
+    const distance = (giftPaths.get(key(spawn))?.length ?? 0) - 1;
+    if (distance < balance.minSpawnDistanceMoves) return [];
     const path = reachablePaths(map, spawn).get(key(map.gift));
     if (!path) return [];
     const reserved = new Set(path.map(key));

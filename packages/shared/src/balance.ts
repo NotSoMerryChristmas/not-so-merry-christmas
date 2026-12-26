@@ -2,6 +2,7 @@
 export interface GameplayBalance {
   readonly matchDurationMs: number;
   readonly movementCooldownMs: number;
+  readonly minSpawnDistanceMoves: number;
   readonly operatorDisableDurationMs: number;
   readonly operatorDisableCooldownMs: number;
   readonly operatorRangeTiles: number;
@@ -14,14 +15,15 @@ export interface GameplayBalance {
 export const DEFAULT_BALANCE: Readonly<GameplayBalance> = Object.freeze({
   matchDurationMs: 420_000,
   movementCooldownMs: 1_000,
+  minSpawnDistanceMoves: 35,
   operatorDisableDurationMs: 5_000,
   operatorDisableCooldownMs: 10_000,
   operatorRangeTiles: 1,
   trapPlacementCooldownMs: 10_000,
   doorRelockProtectionMs: 5_000,
   doorLockCooldownMs: 15_000,
-  initialTrapCount: 6,
-  maxTraps: 10,
+  initialTrapCount: 10,
+  maxTraps: 15,
 });
 /** Confirmed mechanics/protocol constraints, not balancing knobs. */
 export const FOUR_PLAYER_RULES = Object.freeze({

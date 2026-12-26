@@ -1,4 +1,4 @@
-import { FOUR_PLAYER_RULES } from '@nsmc/shared';
+import { DEFAULT_BALANCE, FOUR_PLAYER_RULES } from '@nsmc/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Pending } from '../room/store.js';
 
@@ -148,7 +148,11 @@ export function MainMenu(props: Props) {
             </li>
             <li>
               The <strong>Saboteur</strong> places and removes traps and locks
-              doors.
+              doors. The match starts with {DEFAULT_BALANCE.initialTrapCount}{' '}
+              traps, leaving{' '}
+              {DEFAULT_BALANCE.maxTraps - DEFAULT_BALANCE.initialTrapCount}{' '}
+              additional slots (maximum {DEFAULT_BALANCE.maxTraps} installed,
+              including disabled traps).
             </li>
             <li>
               A triggered trap locks the heist team for 10 seconds. The heist

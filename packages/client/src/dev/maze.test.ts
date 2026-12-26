@@ -102,7 +102,7 @@ test('movement frames stay local and stationary Thief pixels do not pulse', () =
 test('removed traps disappear only on the new Saboteur snapshot', () => {
   const next = fixture('saboteur', true);
   if (next?.kind !== 'saboteur' || sab.kind !== 'saboteur') throw Error();
-  expect(next.maxTraps).toBe(10);
+  expect(next.maxTraps).toBe(15);
   expect(next.traps.map((t) => t.id)).toEqual(['a']);
   expect(pixels(next)).not.toEqual(
     pixels({ ...next, traps: [...next.traps, sab.traps[1]] }),

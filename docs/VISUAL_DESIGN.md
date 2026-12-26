@@ -174,9 +174,9 @@ area-disable compatibility fallback.
 
 Show full authorized map, live Thief position, traps and door states. Target
 controls are place trap, remove trap and lock door, with capacity/cooldown
-indicators. Approved initial playtesting values are 6 initial / 10 maximum traps,
+indicators. Approved initial playtesting values are 10 initial / 15 maximum traps,
 subject to balancing; placement cooldown is 10 seconds, door locks persist until Operator unlock, with 5-second relock protection and
-15-second Saboteur lock cooldown. Server/shared implements 6/10,
+15-second Saboteur lock cooldown. Server/shared implements 10/15,
 removal of active, disabled and initial traps by ID without a separate cooldown
 or placement cooldown refund, and maxTraps for capacity display. Consumer controls
 remain pending; the reference is not a protocol specification.
@@ -205,7 +205,7 @@ extension, without conversion or regeneration.
 ## Target versus current behavior
 
 The images and rules describe approved targets, not completed features. Current
-Phaser development rendering uses a top-down square grid. Server/shared implements 6/10 trap
+Phaser development rendering uses a top-down square grid. Server/shared implements 10/15 trap
 defaults, selected-direction disable and removal, with exact shared requests.
 Navigator planning is available in the preview. Live role controls remain pending.
 See [Contracts](CONTRACTS.md) for the baseline and approved migration #34/#35. Emir, Sena and

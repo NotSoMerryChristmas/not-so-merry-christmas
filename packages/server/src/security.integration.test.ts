@@ -67,8 +67,8 @@ test('four real bots audit every event/ACK recursively across two isolated rooms
     expect(room.group[0]!.order.indexOf('ack:match:start')).toBeLessThan(
       room.group[0]!.order.indexOf('match:state'),
     );
-    expect(saboteurView(room.role('saboteur')).traps).toHaveLength(6);
-    expect(saboteurView(room.role('saboteur')).maxTraps).toBe(10);
+    expect(saboteurView(room.role('saboteur')).traps).toHaveLength(10);
+    expect(saboteurView(room.role('saboteur')).maxTraps).toBe(15);
   }
   const thief = first.role('thief'),
     saboteur = first.role('saboteur');

@@ -86,8 +86,9 @@ Factory palette from [Visual Design](VISUAL_DESIGN.md) with sharp panels and a
 system monospace stack; the pixel font is still TBD, so no font is bundled.
 The menu shows Host a heist / Join a heist / How to play first; name and room
 code inputs appear only after a choice. Maps keep their aspect ratio and fit the
-panel (capped at 70% of the viewport height), so the whole maze is visible
-without sideways scrolling; the Thief's 3×3 view is centred and enlarged, and
+panel (narrow screens cap height at 70vh; full-map desktop roles use the
+available workspace described below), so the whole maze is visible without
+sideways scrolling; the Thief's 3×3 view is centred and enlarged, and
 the map box is hidden during lockdown. The conveyor is static for all motion
 preferences.
 
@@ -246,3 +247,42 @@ left one canvas and one pending animation frame when mounted, zero of each
 after unmount, and no accumulated Phaser listeners. Desktop and narrow viewport
 screenshots were visually inspected. Vitest uses a mocked game for early
 unmount and repeated disposal checks.
+
+## Full-map desktop roles and spawn balancing (#73)
+
+Navigator and Saboteur use a 65/35 map/control workspace from 1000 CSS pixels
+wide. The viewport bounds the page; only the right controls scroll in fit mode.
+The square canvas fits the actual map container height and width. Zoom retains
+internal map scrolling and Navigator keyboard tools retain focus. Narrow screens
+keep the stacked flow. Thief, Operator, menu, sound and result styling are unchanged.
+
+Defaults are ten initial / fifteen installed traps (five initial spare slots),
+including disabled traps in capacity. Cooldowns and the ten-second lockdown are
+unchanged. Server-only static BFS filters random spawns at minSpawnDistanceMoves
+(default 35); no traps/locks inflate distance and no minimum fallback is allowed.
+The authored 21x21 map and nine doors are unchanged.
+
+The map has 198 non-gift floor spawn cells, static distances 1-42. Exactly 20
+qualify at 35-42 moves, with enough trap pool space for ten initial traps.
+The initializer still reserves its existing shortest safe route and spawn 3x3,
+excludes gift/doors from traps and samples without replacement. Distance and
+spawn metadata never enter Thief/Operator payloads. No total move limit is added.
+
+### Browser measurements and screenshots
+
+A temporary, development-only review harness rendered the actual React/Phaser
+components with role-authorized snapshots from the actual server initializer.
+It did not run a four-human network match or test physical mobile devices.
+At 1920x1080 and 1366x768, document dimensions matched the viewport; fitted
+21x21 maps were square at approximately 777px and 465px respectively, fully
+visible without canvas clipping. The Saboteur sidebar scrolled independently.
+At 390x844 and 360x800, views stacked with no horizontal overflow; vertical
+scrolling is expected on mobile. Zoom/fit, Navigator keyboard-tool focus and
+locked-view clearing were checked.
+
+| Role      | 1920x1080                                     | 1366x768                                     |
+| --------- | --------------------------------------------- | -------------------------------------------- |
+| Navigator | [Screenshot](issue73/navigator-1920x1080.png) | [Screenshot](issue73/navigator-1366x768.png) |
+| Saboteur  | [Screenshot](issue73/saboteur-1920x1080.png)  | [Screenshot](issue73/saboteur-1366x768.png)  |
+
+Final visual approval and merge remain with the repository owner.
