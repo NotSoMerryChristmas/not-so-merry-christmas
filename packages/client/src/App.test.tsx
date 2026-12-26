@@ -215,6 +215,7 @@ test('operator sees only scanner directions and readiness, no map', () => {
       kind: 'operator',
       scanToken: 'token',
       trapDirections: ['NE', 'S'],
+      lockedDoorDirections: [],
       abilityCooldownMs: 2_300,
     },
   });
@@ -242,13 +243,13 @@ test('saboteur lists doors with lock state', () => {
       gift: { x: 2, y: 0 },
       thiefPosition: { x: 0, y: 0 },
       traps: [{ id: 't1', x: 2, y: 0, disabledRemainingMs: 0 }],
-      doors: [{ id: 'd1', lockedRemainingMs: 4_200 }],
+      doors: [{ id: 'd1', locked: true, relockProtectedRemainingMs: 0 }],
       trapPlacementCooldownMs: 0,
       doorLockCooldownMs: 0,
     },
   });
   expect(html).toContain('Traps: 1 / 10.');
-  expect(html).toContain('Door at (1, 0) – locked, 5 s');
+  expect(html).toContain('Door at (1, 0) - locked');
   expect(html).toContain('Trap at (2, 0)');
   expect(html).toContain('aria-label="Remove trap at (2, 0)"');
   // Keyboard alternative to tapping the map.
@@ -303,6 +304,7 @@ const operatorState: MatchState = {
     kind: 'operator',
     scanToken: 'token',
     trapDirections: ['NE'],
+    lockedDoorDirections: [],
     abilityCooldownMs: 0,
   },
 };
@@ -315,12 +317,14 @@ test('operator can choose only detected directions', () => {
   expect(html).toMatch(
     /aria-label="South: no trap" aria-pressed="false" aria-disabled="true"/,
   );
-  expect(html).toContain('Select a detected direction to disable its trap.');
+  expect(html).toContain('Select a trap or locked door direction.');
   expect(html).toMatch(/aria-disabled="true"[^>]*>Disable trap/);
 });
 
 test('operator sees the selection countdown and an expired selection', () => {
   const live = matchHtml(operatorState, {
+    kind: 'trap',
+    receivedAt: 0,
     direction: 'NE',
     scanToken: 'token',
     expiresAt: 4200,
@@ -330,6 +334,8 @@ test('operator sees the selection countdown and an expired selection', () => {
   expect(live).toMatch(/aria-disabled="false"[^>]*>Disable trap/);
 
   const expired = matchHtml(operatorState, {
+    kind: 'trap',
+    receivedAt: 0,
     direction: 'NE',
     scanToken: 'token',
     expiresAt: 1000,
@@ -384,4 +390,29 @@ test('clock and readiness texts round up', () => {
   expect(formatClock(0)).toBe('0:00');
   expect(readiness(0, 'Ready')).toBe('Ready');
   expect(readiness(901, 'Ready')).toBe('Ready in 1 s');
+});
+
+test('door radar is a separate labelled target category and selected action is Unlock', () => {
+  const state = {
+    ...operatorState,
+    view: {
+      ...operatorState.view,
+      kind: 'operator' as const,
+      scanToken: 'token',
+      trapDirections: ['NE' as const],
+      lockedDoorDirections: ['NE' as const],
+      abilityCooldownMs: 0,
+    },
+  };
+  const html = matchHtml(state, {
+    kind: 'door',
+    direction: 'NE',
+    scanToken: 'token',
+    receivedAt: 0,
+    expiresAt: 4200,
+  });
+  expect(html).toContain('aria-label="North-east: trap detected"');
+  expect(html).toContain('aria-label="North-east: locked door"');
+  expect(html).toContain('Door NE');
+  expect(html).toMatch(/aria-disabled="false"[^>]*>Unlock door/);
 });

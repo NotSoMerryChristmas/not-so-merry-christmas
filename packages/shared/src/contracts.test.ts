@@ -94,10 +94,10 @@ describe('public defaults', () => {
   test('keeps the confirmed lockdown and corrected door timing', () => {
     expect(FOUR_PLAYER_RULES.capacity).toBe(4);
     expect(FOUR_PLAYER_RULES.lockdownDurationMs).toBe(10_000);
-    expect(DEFAULT_BALANCE.doorLockDurationMs).toBe(5_000);
+    expect(DEFAULT_BALANCE.doorRelockProtectionMs).toBe(5_000);
     expect(DEFAULT_BALANCE.doorLockCooldownMs).toBe(15_000);
     expect(DEFAULT_BALANCE.doorLockCooldownMs).toBeGreaterThan(
-      DEFAULT_BALANCE.doorLockDurationMs,
+      DEFAULT_BALANCE.doorRelockProtectionMs,
     );
   });
 
@@ -129,7 +129,11 @@ describe('compile-time wire boundaries', () => {
       'kind' | 'map' | 'gift'
     >();
     expectTypeOf<keyof OperatorView>().toEqualTypeOf<
-      'kind' | 'trapDirections' | 'abilityCooldownMs' | 'scanToken'
+      | 'kind'
+      | 'lockedDoorDirections'
+      | 'trapDirections'
+      | 'abilityCooldownMs'
+      | 'scanToken'
     >();
     expectTypeOf<LockedMatchState['role']>().toEqualTypeOf<
       'thief' | 'navigator' | 'operator'
@@ -168,6 +172,7 @@ describe('compile-time wire boundaries', () => {
       | 'match:start'
       | 'thief:move'
       | 'operator:disable'
+      | 'operator:unlock-door'
       | 'saboteur:place-trap'
       | 'saboteur:remove-trap'
       | 'saboteur:lock-door'

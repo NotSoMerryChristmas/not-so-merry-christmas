@@ -33,6 +33,7 @@ export interface OperatorDisableRequest extends ActionRequest {
 export interface RemoveTrapRequest extends ActionRequest {
   readonly trapId: TrapId;
 }
+export type OperatorUnlockRequest = OperatorDisableRequest;
 export type ActionAck =
   | { readonly ok: true; readonly requestId: RequestId }
   | {

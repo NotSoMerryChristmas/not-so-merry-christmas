@@ -7,11 +7,16 @@ import type {
   MoveRequest,
   PlaceTrapRequest,
   OperatorDisableRequest,
+  OperatorUnlockRequest,
   RemoveTrapRequest,
 } from './actions.js';
 import type { MatchFinished, MatchState } from './match.js';
 import type { LobbyState, RoomClosed, RoomJoined } from './room.js';
 export interface ClientToServerEvents {
+  'operator:unlock-door': (
+    request: OperatorUnlockRequest,
+    ack: Acknowledge,
+  ) => void;
   'room:create': (request: CreateRoomRequest, ack: Acknowledge) => void;
   'room:join': (request: JoinRoomRequest, ack: Acknowledge) => void;
   'room:leave': (request: ActionRequest, ack: Acknowledge) => void;

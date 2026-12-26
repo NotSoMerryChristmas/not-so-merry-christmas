@@ -2,18 +2,65 @@
 
 Status: implemented four-player server/shared wire baseline, including the #35
 migration specified in #34. Phaser Navigator tools run in the development preview.
-Live React selection/removal controls and integration remain pending.
+Live React role controls, including token-bound door unlock, are connected;
+final same-revision visual/human integration verification remains pending.
 [GDD](GDD.md) and [Visual Design](VISUAL_DESIGN.md) distinguish remaining targets.
+
+## Permanent door lock and directional unlock (#59)
+
+This migration supersedes every earlier temporary-door-duration description below.
+Deploy shared/server/client compatibility changes together; close existing rooms
+and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
+
+- Saboteur locks persist until Operator unlock. The 15000 ms Saboteur lock
+  cooldown remains. Thief cannot unlock. Locking an occupied/already locked door
+  or a protected door is rejected without gameplay cooldown mutation.
+- New event: operator:unlock-door takes exactly {requestId, direction, scanToken},
+  with the same strict UUID/direction validation and ACK rules as operator:disable.
+  No door IDs, coordinates, distance or effect counts are returned to Operator.
+- OperatorView adds required lockedDoorDirections in N,NE,E,SE,S,SW,W,NW order,
+  distinct from trapDirections. Both use the existing Chebyshev range (default 1),
+  excluding center, and one independent opaque UUID per 100 ms projection.
+- The same connection/membership/match-scoped 5000 ms scan token binds separate
+  trap and door target maps. Door ties use nearest Chebyshev, then Manhattan,
+  then y/x, exactly as trap targets. Door lock versions remain server-private.
+  Cache TTL/count (51) and lifecycle cleanup remain unchanged.
+- A scan may be consumed once across either action. A missing/expired/foreign
+  token or direction absent from the requested target type gives ACTION_REJECTED
+  and no ability cooldown. A valid selection consumes the common Operator
+  10000 ms cooldown and returns the same success ACK even when stale.
+- Unlock affects only the original door and original lock version if Thief has
+  not moved and the door is still locked in the original range/direction. Never
+  retarget a replacement lock, a different nearby door or a trap.
+- Successful effective unlock starts 5000 ms per-door relock protection; equality
+  permits locking, subject to Saboteur cooldown and all existing validations.
+  Stale no-effect success adds no protection and discloses no reason/effect.
+- DoorState replaces lockedRemainingMs with required locked:boolean and
+  relockProtectedRemainingMs:nonnegative integer, sent only to Saboteur.
+  DEFAULT_BALANCE.doorRelockProtectionMs replaces doorLockDurationMs (5000).
+  No Infinity or fabricated duration appears on the wire.
+- Navigator map/doors stay static; Thief still gets only local blocked/walkable
+  cells. Locked heist projections contain no scanner/token/timer/world data.
+  Deadline/role/lockdown checks precede target lookup, and timeout/result ordering
+  is unchanged. All installed traps and every permanent lock block safe-route
+  validation; an unlock only removes an obstacle. No automatic opening timer.
+- Existing renderer, Saboteur lock state/button and audio lock-confirmation
+  consumers use boolean lock state. Operator client transport/store now dispatch unlock, and the radar separates trap
+  and locked-door targets. Selection retains kind, original scanToken, receivedAt
+  and expiresAt across snapshots. Shared cooldown/in-flight gating applies to
+  either action. Missing/expired selections are never auto-refreshed. Unlock is
+  intentionally silent and cancels pending disable audio attribution; ACK alone
+  cannot trigger a cue. Same-revision human multiplayer, audio and accessibility verification remain gates.
 
 ## Approved target versus current baseline
 
-| Area            | Implemented baseline retained here                                | Approved target / follow-up                                                                                |
-| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | React selection/expiry UI remains #26                                                                      |
-| Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                                           |
-| Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Consumer controls remain #25/#26                                                                           |
-| Navigator tools | Client-only guess and path overlays in the preview                | Integrate live role controls and match lifecycle                                                           |
-| Presentation    | Top-down square grid in the development preview                   | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change                       |
+| Area            | Implemented baseline retained here                                | Approved target / follow-up                                                          |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | Token-bound trap/door selection and expiry UI connected; human verification pending  |
+| Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                     |
+| Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Map and labelled removal controls connected; human verification pending              |
+| Navigator tools | Client-only guess and path overlays in the preview                | Live local Guess/Path/Clear tools connected; human verification pending              |
+| Presentation    | Live top-down square grid, fit/zoom presentation                  | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change |
 
 The server/shared baseline implements the exact reviewed payloads below;
 old requestId-only Operator payloads are rejected. Consumers must use this revision
@@ -30,7 +77,7 @@ post-hackathon and is not a prerequisite for this baseline or release validation
 Specified in #34 and implemented together in #35: shared types, server behavior,
 validators, public defaults and tests. The authored map and Thief DTO are unchanged.
 Affected owners must review cross-component contract changes before dependent
-implementation. Client presentation responsibilities remain #25/#26 work.
+implementation. Client role controls, zoom and keyboard trap placement are implemented; human verification remains a release gate.
 
 ### Exact request and projection changes
 
@@ -201,8 +248,8 @@ installed; initial traps carry no separate ownership or inventory rules.
 Removal only eliminates a routing obstacle and cannot invalidate an existing
 safe route; do not introduce an additional route-based rejection for removal.
 Placement/door locking must continue treating every installed trap (disabled
-included) and unexpired locked door as blocked for the safety check. Door defaults
-remain 5000 ms duration / 15000 ms cooldown, placement cooldown remains 10000 ms.
+included) and locked door as blocked for the safety check. Door defaults
+are permanent locks, 5000 ms relock protection / 15000 ms lock cooldown, placement cooldown remains 10000 ms.
 Rejected removal changes neither canonical traps nor gameplay cooldowns.
 
 ACK precedes resulting events, with no new immediate ability notification. Reflect
@@ -291,9 +338,10 @@ Required implementation acceptance evidence:
   cleanup, deadline equality and single terminal result races remain passing;
   typecheck/test/lint/format run in the implementation PR, followed by #14/#20.
 
-Server/shared tests cover the implemented boundaries. Local Navigator overlay,
-selection lifetime UI and real-browser checks remain #25/#26 and #14/#20
-acceptance gates, not claims of completion by shared declarations.
+Server/shared tests cover the implemented boundaries. Live Navigator tools,
+selection lifetime UI, zoom, keyboard trap placement and focus handling are
+implemented. Final same-revision real-player, physical-device and accessibility
+checks remain #14/#20 acceptance gates; implementation does not prove release readiness.
 #22–#24 remain Post-hackathon and are not dependencies.
 
 ## Source and review gate
@@ -492,7 +540,7 @@ not make traps impassable for movement. Trap and door details fail generically.
 DEFAULT_BALANCE in balance.ts centralizes public configurable provisional values:
 600,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
 / range 1 tile;
-trap placement cooldown 10,000 ms; door lock **5,000 ms / cooldown 15,000 ms**;
+trap placement cooldown 10,000 ms; door relock protection **5,000 ms / lock cooldown 15,000 ms**;
 initial/max traps 6/10. Server chooses effective values once at match start, checks
 positive safe integers and initial <= max, and never accepts overrides from a
 client. Tests may supply alternate server configuration. Confirmed lockdown is
@@ -544,7 +592,7 @@ history. Replace cells each snapshot, never accumulate.
 
 Navigator map is static (including door locations/IDs, not lock state). No traps
 or automatic Thief updates. Operator has no map or global position. Saboteur
-traps contain id,x,y,disabledRemainingMs; door state contains id,lockedRemainingMs.
+traps contain id,x,y,disabledRemainingMs; door state contains id,locked,relockProtectedRemainingMs.
 Only Saboteur gets these dynamics and current Thief position.
 
 Emit recipient-specific snapshots at a fixed 100ms cadence, not room-wide full

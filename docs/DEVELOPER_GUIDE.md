@@ -88,8 +88,8 @@ The menu shows Host a heist / Join a heist / How to play first; name and room
 code inputs appear only after a choice. Maps keep their aspect ratio and fit the
 panel (capped at 70% of the viewport height), so the whole maze is visible
 without sideways scrolling; the Thief's 3×3 view is centred and enlarged, and
-the map box is hidden during lockdown. The conveyor animation stops under
-reduced motion.
+the map box is hidden during lockdown. The conveyor is static for all motion
+preferences.
 
 ### Interface accessibility and layout checks (#26)
 
@@ -100,7 +100,7 @@ Keyboard and focus:
 - Menu: a choice moves focus to the name field; Back and returning from a
   lobby focus Host a heist. Lobby, role and result screens focus their heading.
 - Thief: arrow keys/WASD or the four buttons. Operator: Tab to a detected
-  direction, Enter to select, then Disable trap. Saboteur: Column/Row selects
+  trap or locked-door direction, Enter to select, then Disable trap or Unlock door. Saboteur: Column/Row selects
   and Place trap, Remove per trap, Lock per door.
 - When lockdown removes the focused control, focus moves to the lockdown
   message; when recovery removes the message, focus returns to the role heading.

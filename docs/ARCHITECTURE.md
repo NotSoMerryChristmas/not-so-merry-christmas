@@ -113,3 +113,11 @@ separate task, not corrected by copying a reference image's maze.
 Only four-player 3v1 belongs to the hackathon release. Watcher, guards and
 five-player contracts/UI are post-hackathon possibilities, not architectural
 requirements or release blockers. See [MVP](MVP.md) and [Roadmap](ROADMAP.md).
+
+## Permanent lock migration (#59)
+
+Shared/server now define token-bound Operator unlock and boolean Saboteur lock
+state with relock-protection duration. Existing render/audio/lock-control consumers
+are migrated together. Operator transport/store/radar integration is included; coordinate
+with active frontend PRs and deploy the reviewed revision atomically after that
+work. No sentinel lock duration, automatic opening timer or new service is used.

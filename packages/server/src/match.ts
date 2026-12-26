@@ -44,7 +44,8 @@ export interface CanonicalMatch {
   operatorReadyAt: number;
   trapPlacementReadyAt: number;
   doorLockReadyAt: number;
-  doorLockedUntil: Map<string, number>;
+  lockedDoors: Map<string, string>;
+  doorUnlockProtectedUntil: Map<string, number>;
   result?: MatchFinished;
 }
 export interface MatchOptions {
@@ -179,7 +180,8 @@ export function initializeMatch(
     operatorReadyAt: 0,
     trapPlacementReadyAt: 0,
     doorLockReadyAt: 0,
-    doorLockedUntil: new Map(),
+    lockedDoors: new Map(),
+    doorUnlockProtectedUntil: new Map(),
   };
 }
 function publicMap(map: PrivateMap): MapDto {
@@ -199,14 +201,9 @@ export function initialState(
 }
 const remaining = (until: number, now: number) =>
   Math.max(0, Math.ceil(until - now));
-function isLockedDoor(
-  match: CanonicalMatch,
-  x: number,
-  y: number,
-  now: number,
-): boolean {
+function isLockedDoor(match: CanonicalMatch, x: number, y: number): boolean {
   const door = match.map.doors.find((door) => door.x === x && door.y === y);
-  return !!door && (match.doorLockedUntil.get(door.id) ?? 0) > now;
+  return !!door && match.lockedDoors.has(door.id);
 }
 export function projectState(
   match: CanonicalMatch,
@@ -251,7 +248,7 @@ function activeState(
             terrain:
               tile &&
               tile !== 'wall' &&
-              !isLockedDoor(match, match.thief.x + dx, match.thief.y + dy, now)
+              !isLockedDoor(match, match.thief.x + dx, match.thief.y + dy)
                 ? 'walkable'
                 : 'blocked',
           });
@@ -305,8 +302,9 @@ function activeState(
           })),
           doors: match.map.doors.map(({ id }) => ({
             id,
-            lockedRemainingMs: remaining(
-              match.doorLockedUntil.get(id) ?? 0,
+            locked: match.lockedDoors.has(id),
+            relockProtectedRemainingMs: remaining(
+              match.doorUnlockProtectedUntil.get(id) ?? 0,
               now,
             ),
           })),
@@ -347,7 +345,7 @@ export function moveThief(
     steps[['north', 'east', 'south', 'west'].indexOf(direction)]!;
   const next = { x: match.thief.x + dx, y: match.thief.y + dy };
   const tile = match.map.tiles[next.y]?.[next.x];
-  if (!tile || tile === 'wall' || isLockedDoor(match, next.x, next.y, now))
+  if (!tile || tile === 'wall' || isLockedDoor(match, next.x, next.y))
     return { error: 'ACTION_REJECTED' };
   match.thief = next;
   match.moveReadyAt = now + match.balance.movementCooldownMs;

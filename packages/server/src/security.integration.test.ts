@@ -168,7 +168,7 @@ test.each<Role>(['thief', 'navigator', 'operator', 'saboteur'])(
       }));
       match.trapPlacementReadyAt = 4567;
       match.doorLockReadyAt = 7654;
-      match.doorLockedUntil.set(match.map.doors[0]!.id, 7000);
+      match.lockedDoors.set(match.map.doors[0]!.id, 'fixture-lock');
       if (role !== 'navigator') match.map.tiles[19]![10] = 'wall';
       if (role === 'navigator') match.thief = { x: 2, y: 1 };
     }
@@ -255,7 +255,8 @@ test('wire oracle rejects injected nested secrets, mismatched roles, unknown eve
       ...navigator.view.map,
       doors: navigator.view.map.doors.map((d) => ({
         ...d,
-        lockedRemainingMs: 1,
+        locked: true,
+        relockProtectedRemainingMs: 0,
       })),
     },
   ])

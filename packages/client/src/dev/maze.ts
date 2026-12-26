@@ -77,8 +77,8 @@ export function fixture(role: Example, alternate: boolean): RenderView | null {
             : [{ id: 'b', x: 7, y: 5, disabledRemainingMs: 0 }]),
         ],
         doors: [
-          { id: 'press', lockedRemainingMs: alternate ? 0 : 2300 },
-          { id: 'chute', lockedRemainingMs: 0 },
+          { id: 'press', locked: !alternate, relockProtectedRemainingMs: 0 },
+          { id: 'chute', locked: false, relockProtectedRemainingMs: 0 },
         ],
         trapPlacementCooldownMs: 0,
         doorLockCooldownMs: 0,
