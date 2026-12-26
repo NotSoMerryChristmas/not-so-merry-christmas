@@ -176,6 +176,10 @@ export function Match(props: Props) {
           hidden={!active}
           zoomed={zoomed && fullMap !== null}
           {...(fullMap ? { columns: fullMap.width } : {})}
+          interactive={match.role === 'navigator'}
+          {...(match.role === 'navigator'
+            ? { descriptionId: 'navigator-map-help' }
+            : {})}
           onAdapter={onAdapter}
         />
       )}
@@ -406,6 +410,7 @@ function NavigatorTools({
           type="button"
           aria-pressed={tool === 'guess'}
           aria-disabled={!available}
+          aria-describedby="navigator-map-help"
           onClick={() => {
             if (available) choose('guess');
           }}
@@ -416,6 +421,7 @@ function NavigatorTools({
           type="button"
           aria-pressed={tool === 'path'}
           aria-disabled={!available}
+          aria-describedby="navigator-map-help"
           onClick={() => {
             if (available) choose('path');
           }}
@@ -445,6 +451,13 @@ function NavigatorTools({
           : tool === 'path'
             ? 'Tap or drag through neighbouring tiles to draw a route.'
             : 'Marks stay on your screen only; the team does not see them.'}
+      </p>
+      <p id="navigator-map-help" className="hint">
+        Selecting Guess or Path focuses the map. Use arrow keys to move the
+        highlighted tile. In Guess mode, press Enter or Space to place the
+        marker. In Path mode, press Enter or Space to start, then use arrow keys
+        to extend or backtrack one adjacent tile at a time. Mouse, touch, and
+        drag still work.
       </p>
     </div>
   );
