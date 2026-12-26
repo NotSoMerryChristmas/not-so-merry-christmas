@@ -4,6 +4,15 @@ export const sources = {
     '../assets/issue42/thief/thief-bidirectional-64.png',
     import.meta.url,
   ).href,
+  bell: new URL('../assets/issue42/decor/bell-64.png', import.meta.url).href,
+  candy: new URL('../assets/issue42/decor/candy-64.png', import.meta.url).href,
+  control: new URL('../assets/issue42/decor/control-64.png', import.meta.url)
+    .href,
+  lamp: new URL('../assets/issue42/decor/lamp-64.png', import.meta.url).href,
+  sign: new URL('../assets/issue42/decor/sign-64.png', import.meta.url).href,
+  vent: new URL('../assets/issue42/decor/vent-64.png', import.meta.url).href,
+  wreath: new URL('../assets/issue42/decor/wreath-64.png', import.meta.url)
+    .href,
   wall: new URL(
     '../assets/issue42/environment/wall-panel-64.png',
     import.meta.url,

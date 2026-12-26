@@ -127,8 +127,8 @@ These defaults resolve the corresponding four-player questions:
   initial trap placement preserving a safe route. Existing implementation uses
   six initial traps and permits ten installed traps. Initializer tests verify
   protected neighborhoods, sufficient pools and reserved safe routes.
-- No wall occlusion inside the immediate 3x3 Thief view. Only local blocked or
-  walkable cells are shown; no remembered map or global coordinates.
+- No wall occlusion inside the immediate 3x3 Thief view. Local blocked or walkable
+  cells can show repeated wall motifs (#73). No remembered map or global coordinates.
 - External voice communication; no accounts, in-game chat or reconnect recovery.
 - Operator detects neighboring active traps directionally and disables only the
   original selected target. CONTRACTS.md defines scan expiry and safe stale-target

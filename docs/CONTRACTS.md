@@ -39,8 +39,8 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
   relockProtectedRemainingMs:nonnegative integer, sent only to Saboteur.
   DEFAULT_BALANCE.doorRelockProtectionMs replaces doorLockDurationMs (5000).
   No Infinity or fabricated duration appears on the wire.
-- Navigator map/doors stay static; Thief still gets only local blocked/walkable
-  cells. Locked heist projections contain no scanner/token/timer/world data.
+- Navigator map/doors stay static; Thief gets local blocked/walkable
+  cells with optional visible wall decor (#73). Locked heist projections contain no scanner/token/timer/world data.
   Deadline/role/lockdown checks precede target lookup, and timeout/result ordering
   is unchanged. All installed traps and every permanent lock block safe-route
   validation; an unlock only removes an obstacle. No automatic opening timer.
@@ -281,10 +281,9 @@ finish/unmount invoke the same clearing boundary. Methods have no effect outside
 an active Navigator view or after destruction; destroy remains idempotent.
 
 Preserve the authored map and x-right/y-down coordinates. Navigator and Saboteur
-use identical geometry, with Navigator doors static. Thief keeps its exact nine
-dx/dy/terrain cells and cooldown: no new cosmetic DTO fields, seeds, tile IDs or
-coordinate hashes. Use generic local decoration derived only from that authorized
-view, with simple edge fallbacks rather than hidden neighbor/global lookups.
+use identical geometry, with Navigator doors static. Thief keeps nine relative cells and a cooldown. See the #73 exception below
+for the only allowed cosmetic field. Never derive decorations from viewport
+offsets, movement history, seeds, tile IDs or coordinate hashes.
 
 ### Implementation, acceptance and rollout gate
 
@@ -584,11 +583,24 @@ No timer/cooldowns/retained world are transmitted to locked heist clients.
 | operator  | trapDirections, abilityCooldownMs, scanToken                                                  |
 | saboteur  | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs, maxTraps |
 
-Thief cells contain exactly dx,dy in -1/0/1 and terrain blocked/walkable. Always
+Thief cells require dx,dy in -1/0/1 and terrain blocked/walkable. Always
 nine unique cells in row-major local order, center included; no wall occlusion.
 Walls, locked doors and outside map are blocked; other cells are walkable. No
 global position, door ID, map dimensions, traps, gift marker or exploration
 history. Replace cells each snapshot, never accumulate.
+
+For #73 the server owns the fixed wall decorations. Only Navigator and
+Saboteur receive the same static MapDto.decorations list of {x,y,decor}.
+An absent list means no overlays in older or synthetic views. The current
+server always includes the list on both maps. A Thief LocalCell may include
+only one additional field, decor, for a decorated wall in this snapshot.
+The value is bell, candy, control, lamp, sign, vent or wreath. Omit it on
+all other cells including locked doors, out-of-bounds cells and the entire
+bottom boundary row. Never include the list, global coordinates, a unique
+identifier or a placement rule in Thief data. Operator, locked views and
+terminal events receive no decorations. No action or ACK changes.
+Deploy the updated shared definitions, server and renderer together.
+See the [visibility review](ISSUE_73_DECOR_REVIEW.md).
 
 Navigator map is static (including door locations/IDs, not lock state). No traps
 or automatic Thief updates. Operator has no map or global position. Saboteur

@@ -62,9 +62,10 @@ export function paint(
     );
   }
   if (view.kind === 'thief') {
-    for (const { dx, dy, terrain } of view.cells) {
+    for (const { dx, dy, terrain, decor } of view.cells) {
       at(dx + 1, dy + 1);
       drawTile(c, textures, terrain === 'blocked' ? 'wall' : 'floor');
+      if (terrain === 'blocked' && decor) drawTile(c, textures, decor);
     }
     at(1, 1);
     thief(c, textures, step, facing);
@@ -77,6 +78,11 @@ export function paint(
       drawTile(c, textures, tile === 'wall' ? 'wall' : 'floor');
     }),
   );
+  for (const { x, y, decor } of view.map.decorations ?? []) {
+    if (y >= tiles.length - 1 || tiles[y]?.[x] !== 'wall') continue;
+    at(x, y);
+    drawTile(c, textures, decor);
+  }
   for (const { id, x, y } of doors) {
     at(x, y);
     const locked =

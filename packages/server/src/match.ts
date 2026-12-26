@@ -14,6 +14,7 @@ import {
   type Direction,
   type ErrorCode,
 } from '@nsmc/shared';
+import { wallDecorations } from './decor.js';
 import { MAZE_ROWS } from './maze.js';
 import { issueScan, type OperatorScan } from './operator-scans.js';
 
@@ -186,6 +187,11 @@ export function initializeMatch(
 }
 function publicMap(map: PrivateMap): MapDto {
   return {
+    decorations: wallDecorations(map.tiles).map(({ x, y, decor }) => ({
+      x,
+      y,
+      decor,
+    })),
     width: 21,
     height: 21,
     tiles: map.tiles.map((row) => [...row]),
@@ -238,17 +244,19 @@ function activeState(
   switch (role) {
     case 'thief': {
       const cells: LocalCell[] = [];
+      const decorations = wallDecorations(match.map.tiles);
       for (const dy of [-1, 0, 1] as const)
         for (const dx of [-1, 0, 1] as const) {
-          const tile =
-            match.map.tiles[match.thief.y + dy]?.[match.thief.x + dx];
+          const x = match.thief.x + dx;
+          const y = match.thief.y + dy;
+          const tile = match.map.tiles[y]?.[x];
+          const decor = decorations.find((p) => p.x === x && p.y === y)?.decor;
           cells.push({
             dx,
             dy,
+            ...(decor ? { decor } : {}),
             terrain:
-              tile &&
-              tile !== 'wall' &&
-              !isLockedDoor(match, match.thief.x + dx, match.thief.y + dy)
+              tile && tile !== 'wall' && !isLockedDoor(match, x, y)
                 ? 'walkable'
                 : 'blocked',
           });

@@ -6,6 +6,7 @@ import {
   parseMap,
   reachablePaths,
 } from './match.js';
+import { wallDecorations } from './decor.js';
 import { MAZE_ROWS } from './maze.js';
 const ids = ['a', 'b', 'c', 'd'];
 const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
@@ -180,7 +181,11 @@ test('initial projections have exact allowlists and no canonical references', ()
     if (state.role === 'thief') {
       expect(state.view.cells).toHaveLength(9);
       for (const cell of state.view.cells)
-        expect(Object.keys(cell).sort()).toEqual(['dx', 'dy', 'terrain']);
+        expect(Object.keys(cell).sort()).toEqual(
+          cell.decor
+            ? ['decor', 'dx', 'dy', 'terrain']
+            : ['dx', 'dy', 'terrain'],
+        );
     }
     if (state.role === 'navigator' || state.role === 'saboteur') {
       expect(state.view.map.tiles).not.toBe(match.map.tiles);
@@ -190,4 +195,70 @@ test('initial projections have exact allowlists and no canonical references', ()
     if (state.role === 'operator')
       expect(state.view.trapDirections).toEqual([]);
   }
+});
+
+test('all walkable viewpoints show only the same nearby wall motifs as both full maps', () => {
+  const match = initializeMatch(ids, 0);
+  match.roles = new Map([
+    ['a', 'navigator'],
+    ['b', 'saboteur'],
+    ['c', 'thief'],
+    ['d', 'operator'],
+  ]);
+  const nav = initialState(match, 'a').view;
+  const sab = initialState(match, 'b').view;
+  if (nav.kind !== 'navigator' || sab.kind !== 'saboteur') throw Error();
+  const list = nav.map.decorations!;
+  // Make each candidate row the bottom edge in turn to exercise the guard.
+  for (const y of new Set(list.map((p) => p.y))) {
+    expect(
+      wallDecorations(match.map.tiles.slice(0, y + 1)).some((p) => p.y === y),
+    ).toBe(false);
+  }
+  expect(sab.map.decorations).toEqual(list);
+  expect(new Set(list.map(key)).size).toBe(list.length);
+  const bottom = nav.map.height - 1;
+  for (const { x, y } of list) {
+    expect(y).toBeLessThan(bottom);
+    expect(nav.map.tiles[y][x]).toBe('wall');
+  }
+  for (const decor of [
+    'bell',
+    'candy',
+    'control',
+    'lamp',
+    'sign',
+    'vent',
+    'wreath',
+  ]) {
+    const copies = list.filter((p) => p.decor === decor);
+    expect(copies.some((p) => p.y < bottom / 2)).toBe(true);
+    expect(copies.some((p) => p.y > bottom / 2)).toBe(true);
+  }
+  const seen = new Set<string>();
+  match.map.tiles.forEach((row, y) =>
+    row.forEach((tile, x) => {
+      if (tile === 'wall') return;
+      match.thief = { x, y };
+      const v = initialState(match, 'c').view;
+      if (v.kind !== 'thief') throw Error();
+      const visible = list.filter(
+        (p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1,
+      );
+      expect(visible.length).toBeLessThanOrEqual(1);
+      expect(v.cells.filter((c) => c.decor)).toEqual(
+        visible.map((p) => ({
+          dx: p.x - x,
+          dy: p.y - y,
+          terrain: 'blocked',
+          decor: p.decor,
+        })),
+      );
+      for (const p of visible) seen.add(key(p));
+      for (const c of v.cells)
+        if (y + c.dy === bottom) expect(c).not.toHaveProperty('decor');
+    }),
+  );
+  expect(seen.size).toBe(list.length);
+  expect(initialState(match, 'd').view).not.toHaveProperty('map');
 });

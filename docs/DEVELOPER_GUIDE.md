@@ -169,7 +169,7 @@ The preview supplies no-op gameplay callbacks. Reduced motion freezes cosmetic a
 TypeScript placeholder drawings authored by OpenAI Codex, including the Coal Crew
 portraits described in
 the old preview notes, are superseded; they are not the current PNG asset credits.
-Stable cross-role environmental landmarks remain deferred. External keyboard
+See the [wall decor review](ISSUE_73_DECOR_REVIEW.md) for #73. External keyboard
 movement does not supply horizontal facing to the current Thief DTO, so the
 renderer cannot always infer facing; direct local canvas input can set it.
 

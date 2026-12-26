@@ -17,6 +17,15 @@ const map: MapDto = {
       cell === '#' ? 'wall' : cell === 'D' ? 'door' : 'floor',
     ),
   ),
+  decorations: [
+    { x: 2, y: 0, decor: 'bell' },
+    { x: 6, y: 0, decor: 'wreath' },
+    { x: 0, y: 2, decor: 'vent' },
+    { x: 4, y: 2, decor: 'control' },
+    { x: 8, y: 2, decor: 'lamp' },
+    { x: 2, y: 4, decor: 'candy' },
+    { x: 6, y: 4, decor: 'sign' },
+  ],
   doors: [
     { id: 'press', x: 5, y: 3 },
     { id: 'chute', x: 1, y: 4 },
@@ -57,6 +66,10 @@ export function fixture(role: Example, alternate: boolean): RenderView | null {
           cells.push({
             dx,
             dy,
+            ...(dy === -1 && dx === (alternate ? 0 : 1)
+              ? { decor: 'bell' }
+              : {}),
+            ...(!alternate && dy === 1 && dx === -1 ? { decor: 'vent' } : {}),
             terrain: local[dy + 1][dx + 1] === '#' ? 'blocked' : 'walkable',
           });
       return { kind: 'thief', cells, moveCooldownMs: alternate ? 950 : 0 };

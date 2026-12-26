@@ -249,7 +249,37 @@ test('wire oracle rejects injected nested secrets, mismatched roles, unknown eve
   ).toBe(false);
   const navigator = room.role('navigator').latest();
   if (navigator.view.kind !== 'navigator') throw new Error('Wrong role');
+  const { decorations } = navigator.view.map;
+  expect(decorations?.length).toBeGreaterThan(0);
+  for (const state of [thief, room.role('operator').latest()]) {
+    for (const extra of [
+      { decorations },
+      { map: navigator.view.map },
+      { decor: 'bell' },
+    ]) {
+      expect(
+        matchSchema.safeParse({ ...state, view: { ...state.view, ...extra } })
+          .success,
+      ).toBe(false);
+    }
+  }
+  for (const extra of [
+    { decor: 'bell-unique-1' },
+    { decor: 'bell', id: 'private' },
+    { decor: 'bell', terrain: 'walkable' },
+    { decor: decorations },
+  ]) {
+    const cells = thief.view.cells.map((c, i) =>
+      i === 0 ? { ...c, terrain: 'blocked', ...extra } : c,
+    );
+    expect(
+      matchSchema.safeParse({ ...thief, view: { ...thief.view, cells } })
+        .success,
+    ).toBe(false);
+  }
   for (const map of [
+    { ...navigator.view.map, decorations: [{ x: 1, y: 20, decor: 'bell' }] },
+    { ...navigator.view.map, decorations: [{ x: 1, y: 1, decor: 'bell' }] },
     { ...navigator.view.map, traps: [] },
     {
       ...navigator.view.map,

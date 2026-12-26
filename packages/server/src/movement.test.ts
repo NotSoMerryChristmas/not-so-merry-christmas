@@ -168,6 +168,37 @@ test('paired hidden changes cannot alter unauthorized output; positive controls 
     'view',
   ]);
   for (const cell of state.view.cells)
-    expect(Object.keys(cell).sort()).toEqual(['dx', 'dy', 'terrain']);
+    expect(Object.keys(cell).sort()).toEqual(
+      cell.decor ? ['decor', 'dx', 'dy', 'terrain'] : ['dx', 'dy', 'terrain'],
+    );
   expect(state.view.cells).toHaveLength(9);
+});
+
+test('a decorated wall moves across local offsets and disappears without history', () => {
+  const m = fixture();
+  m.thief = { x: 1, y: 1 };
+  function decorated(now: number) {
+    const v = projectState(m, 't', now).view;
+    if (v.kind !== 'thief') throw Error();
+    return v.cells.filter((c) => c.decor);
+  }
+  const before = decorated(0);
+  expect(before).toEqual([{ dx: 1, dy: 1, terrain: 'blocked', decor: 'bell' }]);
+  const nav = projectState(m, 'n', 0).view;
+  for (const [now, dx] of [
+    [0, 0],
+    [1000, -1],
+    [2000, -2],
+  ] as const) {
+    expect(moveThief(m, 't', 'east', now)).toEqual({});
+    expect(decorated(now)).toEqual(dx === -2 ? [] : [{ ...before[0], dx }]);
+    expect(projectState(m, 'n', now).view).toEqual(nav);
+  }
+  m.thief = { x: 1, y: 1 };
+  m.map.tiles[2][2] = 'door';
+  m.map.doors.push({ id: 'test', x: 2, y: 2 });
+  m.lockedDoors.set('test', 'fixture-lock');
+  expect(decorated(3000)).toEqual([]);
+  m.lockdownUntil = 5000;
+  expect(projectState(m, 't', 3000).view).toEqual({ kind: 'locked' });
 });

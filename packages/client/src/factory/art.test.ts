@@ -113,7 +113,7 @@ test.each([
   ).toBe(false);
   expect(closed).toContainEqual(['at', 2, 0, 0, 2, x * 64, y * 64]);
 });
-test('Thief draws exactly nine local surfaces without landmark, gate, trap or gift information', () => {
+test('Thief draws exactly nine local surfaces without global layout, gate, trap or gift information', () => {
   const v = fixture('thief', false);
   if (v?.kind !== 'thief') throw Error();
   const poisoned = {
@@ -229,4 +229,53 @@ test('a mismatched decoded image dimension fails the batch without a visual fall
   images[0].onload!();
   expect(failed).toHaveBeenCalledTimes(1);
   expect(ready).not.toHaveBeenCalled();
+});
+
+test('all seven static overlays stay on wall panels in both map views and skip invalid cells', () => {
+  for (const role of ['navigator', 'saboteur'] as const) {
+    const v = fixture(role, false);
+    if (!v || v.kind === 'thief') throw Error();
+    const placements = v.map.decorations!;
+    const map = {
+      ...v.map,
+      decorations: [
+        ...placements,
+        ...[
+          { x: 0, y: 6 },
+          { x: 1, y: 1 },
+          { x: 5, y: 3 },
+        ].map((p) => ({ ...p, decor: 'bell' as const })),
+      ],
+    };
+    const out = commands((c) => paint(c, { ...v, map }, 0, 0, textures));
+    const motifs = [
+      'bell',
+      'wreath',
+      'vent',
+      'control',
+      'lamp',
+      'candy',
+      'sign',
+    ];
+    expect(
+      out.filter((a) => motifs.includes(String(a[0]))).map((a) => a[0]),
+    ).toEqual(motifs);
+    for (const { x, y, decor } of placements) {
+      const at = ['at', 2, 0, 0, 2, x * 64, y * 64];
+      const i = out.findIndex((a) => a[0] === decor);
+      expect(out[i - 1]).toEqual(at);
+      expect(out.slice(0, i - 1)).toContainEqual(at);
+      expect(v.map.tiles[y][x]).toBe('wall');
+    }
+  }
+});
+test('local movement shifts the same bell one cell and drops the vent immediately', () => {
+  for (const next of [false, true]) {
+    const v = fixture('thief', next)!;
+    const out = commands((c) => paint(c, v, 500, 1, textures));
+    const i = out.findIndex((a) => a[0] === 'bell');
+    expect(out[i - 2]).toEqual(['at', 2, 0, 0, 2, next ? 64 : 128, 0]);
+    expect(out[i - 1][0]).toBe('wall');
+    expect(out.some((a) => a[0] === 'vent')).toBe(!next);
+  }
 });

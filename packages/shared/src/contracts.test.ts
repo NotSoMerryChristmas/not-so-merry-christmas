@@ -199,7 +199,9 @@ describe('compile-time wire boundaries', () => {
     expectTypeOf<
       Parameters<ServerToClientEvents['match:state']>
     >().toEqualTypeOf<[payload: MatchState]>();
-    expectTypeOf<keyof LocalCell>().toEqualTypeOf<'dx' | 'dy' | 'terrain'>();
+    expectTypeOf<keyof LocalCell>().toEqualTypeOf<
+      'dx' | 'dy' | 'terrain' | 'decor'
+    >();
     expectTypeOf<{
       requestId: number;
       direction: 'diagonal';
@@ -224,7 +226,7 @@ test('represents a static authorized map without private runtime fields', () => 
     doors: [{ id: 'fixture-door', x: 1, y: 1 }],
   };
   expectTypeOf<keyof MapDto>().toEqualTypeOf<
-    'width' | 'height' | 'tiles' | 'doors'
+    'width' | 'height' | 'tiles' | 'doors' | 'decorations'
   >();
   const encoded = JSON.parse(JSON.stringify(map)) as MapDto;
   expect(encoded.tiles[1]?.[1]).toBe('door');

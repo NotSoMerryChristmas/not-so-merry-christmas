@@ -17,12 +17,12 @@ Roles are assigned randomly when the host starts a room with exactly four player
 Use external voice communication: there is no in-game chat, account system or
 reconnect recovery.
 
-| Role          | Authorized information                                                                               | Current controls and remaining work                                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Thief**     | Immediate 3×3 local blocked/walkable tiles; no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
-| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states      | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
-| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances  | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
-| **Saboteur**  | Full maze, live Thief position, traps and door states                                                | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
+| Role          | Authorized information                                                                                | Current controls and remaining work                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Thief**     | Immediate 3×3 terrain and local wall motifs, no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
+| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states       | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
+| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances   | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
+| **Saboteur**  | Full maze, live Thief position, traps and door states                                                 | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
 Saboteur wins if the initial **7-minute** timer expires first. There is no
@@ -127,7 +127,7 @@ programmatic pixel processing/drawing in ChatGPT for this project. See the
 [checksum manifest](packages/client/src/assets/issue42/manifest.json). No external
 asset sources are claimed; this does not establish legal clearance or an
 originality guarantee. Character resemblance still needs review before public
-distribution. Cross-role environmental landmark consistency remains deferred.
+distribution. See [wall decorations and visibility](docs/ISSUE_73_DECOR_REVIEW.md).
 
 The prepared [audio pack](assets/audio/README.md) records original composition,
 arrangement and synthesis/effects authored by OpenAI Codex in `assets/audio/render.ts`,

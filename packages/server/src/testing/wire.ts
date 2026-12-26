@@ -10,14 +10,30 @@ const uuid = z
   .regex(
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
   );
-const map = z.strictObject({
-  width: z.literal(21),
-  height: z.literal(21),
-  tiles: z
-    .array(z.array(z.enum(['wall', 'floor', 'door'])).length(21))
-    .length(21),
-  doors: z.array(position.extend({ id })),
-});
+const decor = z.enum([
+  'bell',
+  'candy',
+  'control',
+  'lamp',
+  'sign',
+  'vent',
+  'wreath',
+]);
+const map = z
+  .strictObject({
+    width: z.literal(21),
+    height: z.literal(21),
+    tiles: z
+      .array(z.array(z.enum(['wall', 'floor', 'door'])).length(21))
+      .length(21),
+    doors: z.array(position.extend({ id })),
+    decorations: z.array(position.extend({ decor })),
+  })
+  .refine((m) =>
+    m.decorations.every(
+      ({ x, y }) => y < m.height - 1 && m.tiles[y]?.[x] === 'wall',
+    ),
+  );
 const lobby = z.strictObject({
   roomCode: z.string().regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/),
   hostId: id,
@@ -37,11 +53,14 @@ const views = {
     moveCooldownMs: duration,
     cells: z
       .array(
-        z.strictObject({
-          dx: z.union([z.literal(-1), z.literal(0), z.literal(1)]),
-          dy: z.union([z.literal(-1), z.literal(0), z.literal(1)]),
-          terrain: z.enum(['blocked', 'walkable']),
-        }),
+        z
+          .strictObject({
+            dx: z.union([z.literal(-1), z.literal(0), z.literal(1)]),
+            dy: z.union([z.literal(-1), z.literal(0), z.literal(1)]),
+            terrain: z.enum(['blocked', 'walkable']),
+            decor: decor.optional(),
+          })
+          .refine((c) => !c.decor || c.terrain === 'blocked'),
       )
       .length(9)
       .refine(
