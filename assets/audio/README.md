@@ -1,9 +1,11 @@
 # Midnight Dispatch · Four-player audio preparation (#27)
 
-Based on `ebb0747` and the [four-player contracts](../../docs/CONTRACTS.md).
-This is an offline asset pack and a proposed cue list. [#13](https://github.com/NotSoMerryChristmas/not-so-merry-christmas/issues/13)
-still blocks client integration. No playback behavior, controls, protocol changes
-or additions to the production bundle are included here.
+The existing eleven WAVs are integrated into the four-player client through
+`audio/playback.ts`, `audio/session.ts` and the labelled Sound settings panel.
+Role controls and local Navigator annotations are connected. No new audio is
+required. Human listening and same-revision four-player mix/privacy verification
+remain pending; integration is not evidence that those checks passed.
+See [audio integration and manual checklist](../../docs/AUDIO_INTEGRATION.md).
 
 ## Source and permissions
 
@@ -27,7 +29,7 @@ and sleigh percussion at 96 BPM. Loop the full 960,000 samples without
 silence or crossfade. Start with the music quieter than the effects and
 leave headroom for overlapping voices and external voice chat.
 
-## Proposed cue map
+## Cue map and current integration
 
 Each row identifies the only intended recipient and trigger. Use the current
 authorized client view and accepted local interactions. Never derive audio
@@ -36,7 +38,7 @@ from a private map, another role's payload or an animation completing.
 | Asset                                          | Seconds | Recipient and trigger                                                                                                                                                                                                   |
 | ---------------------------------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [midnight-dispatch.wav](midnight-dispatch.wav) |      40 | One non-positional loop per client after audio opt-in, during the menu, lobby or an active authorized role. Keep arrangement and tempo independent of the match.                                                        |
-| [switch.wav](switch.wav)                       |    0.14 | Local menu button activation once. Skip mute, hover, disabled controls and automatic focus.                                                                                                                             |
+| [switch.wav](switch.wav)                       |    0.14 | Current hook: local menu form-button activation once. Initial Host/Join/How to Play choices do not play this cue. Skip mute, hover, disabled controls and automatic focus.                                              |
 | [room-joined.wav](room-joined.wav)             |    0.86 | Joining member only, once on their own new `room:joined`. No repeat on `lobby:state`.                                                                                                                                   |
 | [boot.wav](boot.wav)                           |    0.24 | Thief only, once when the active local view shows a new movement cooldown after an accepted move. No direction, terrain, door or trap variant.                                                                          |
 | [pencil.wav](pencil.wav)                       |    0.17 | Navigator only, once per successful manual guess placement or first valid tile of a drawing gesture. No sound for automatic redraw or subsequent path points.                                                           |
@@ -47,7 +49,7 @@ from a private map, another role's payload or an animation completing.
 | [gift-secured.wav](gift-secured.wav)           |    2.52 | All recipients of the current match's `match:finished` with heist / gift_reached, once on entering the result screen.                                                                                                   |
 | [clock-out.wav](clock-out.wav)                 |    2.52 | All recipients of the current match's `match:finished` with saboteur / time_expired, once on entering the result screen.                                                                                                |
 
-## Integration checklist after #13
+## Integration invariants
 
 - For accepted `thief:move`, `operator:disable` and `saboteur:place-trap`,
   check the matching active `match:state` view's `moveCooldownMs`,
@@ -82,7 +84,7 @@ from a private map, another role's payload or an animation completing.
   Operator selection, a gift arrival immediately followed by finish, a locked
   timeout, disconnect during loading and repeated React StrictMode mounts.
 
-## Checks performed before integration
+## Historical asset-preparation checks
 
 The assistant auditioned all 10 effects and the 40-second track in sections,
 including a continuous last-five / first-five second join. The bass and bells
@@ -94,6 +96,8 @@ peaked at -5.68 dBFS and individual effects at -4.15 dBFS. All effects start
 and end at zero. The loop's first and last samples match. A second render
 produced identical SHA-256 file hashes on the preparation machine.
 
-Still pending after #13 — developer listening on speakers and headphones,
-in-game mix and intelligibility checks, browser autoplay, accessible controls,
-mute and volume, lifecycle, four-player privacy tests and developer review.
+These historical preparation notes are not a new listening result. The remaining
+human checks and result-recording format are in the
+[manual verification checklist](../../docs/AUDIO_INTEGRATION.md#manual-verification-checklist-not-yet-performed).
+Do not regenerate or overwrite the approved WAVs during verification. Operator
+unlock is intentionally silent under the current approved cue mapping.

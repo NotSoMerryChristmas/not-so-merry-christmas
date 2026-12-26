@@ -81,12 +81,12 @@ remain pending. No four-human audio playtest or deployment was performed.
 ## Role-hook integration follow-up
 
 The #26 disable and removal requests are now connected without editing the
-files owned by pending PRs #53/#54. Token and authorized TrapId are passed through
+UI files owned by the then-pending PRs #53/#54 (both now merged). Token and authorized TrapId are passed through
 unchanged. ACK-only playback remains forbidden; existing authorized snapshot
 confirmation, mute and lifecycle cancellation apply. Focused tests cover wrapper
 routing and successful local annotation/first-path-tile notifications. Final
-four-human audio listening, live same-revision privacy/mix and #53/#54 UI
-verification remain pending. Earlier test counts above identify the prior baseline.
+four-human audio listening and live same-revision privacy/mix verification
+remain pending. Earlier test counts above identify the prior baseline.
 
 ## Door unlock consumer integration (#59)
 
@@ -95,3 +95,68 @@ The audio decorator clears pending confirmations before sending unlock so its
 shared cooldown cannot falsely confirm a previous trap-disable sound. Trap
 disable retains ACK-plus-authorized-snapshot confirmation. No ACK-only cue is
 added. Same-revision human mix/privacy and visual integration checks remain open.
+
+## Automated coverage review
+
+Existing coverage is reused rather than duplicating gameplay or audio ownership.
+
+| Area                                                         | Existing evidence                                                                       | Boundary                                                                             |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Activation, volume and mute                                  | `audio.test.ts`; labelled controls in `AudioControls.test.tsx`                          | Mocks do not establish physical-device autoplay or perceived loudness.               |
+| Async loading, remount and duplicate playback                | `audio.test.ts` and mounted `tooling/audio-strictmode.test.js`                          | Browser fixture uses fake audio hardware/downloads; it is not listening.             |
+| ACK/snapshot confirmation, stale Operator and unlock silence | `audio.test.ts`, `role-hooks.test.ts`                                                   | Volatile snapshots may legitimately drop a cue. ACK alone never confirms it.         |
+| Role cue privacy and target confirmation                     | `privacy.test.ts`, `audio.test.ts`, local annotation tests in `dev/MazePreview.test.ts` | These are focused counterexamples, not an exhaustive live multiplayer privacy proof. |
+| Lockdown, recovery, disconnect and results                   | `audio.test.ts` and mounted StrictMode fixture                                          | Both outcomes, loading races and real-device lifecycle still need live listening.    |
+
+The preparation follow-up adds one missing case: mute cancellation while a local
+request is still awaiting its ACK. Its late success plus a subsequent authorized
+snapshot must stay silent; a fresh accepted-and-confirmed action is the positive
+control and must still play. Runtime audio code is unchanged.
+
+## Manual verification checklist (not yet performed)
+
+Use one reviewed client/server revision with four independent players, one per
+role. Start locally using [Developer Guide](DEVELOPER_GUIDE.md); do not deploy or
+purchase anything for this checklist. Record commit SHA, date, tester, browser/OS,
+physical device versus emulation, output device and PASS / FAIL / NOT TESTED for
+each item. Set a comfortable initial volume and keep external voice chat audible.
+
+- [ ] **Speakers/headphones and mix:** listen on both, through at least two music
+      loop boundaries. Check clicks, distortion, clipping, excessive repetition
+      and effects/voice intelligibility; use the existing assets unchanged.
+- [ ] **Autoplay/mobile:** in a fresh browser session, confirm silence before
+      Enable audio. Activate using an actual click/tap on desktop and a physical
+      mobile browser; note unsupported or suspended audio. Emulation alone does
+      not establish mobile autoplay behavior.
+- [ ] **Mute/volume/accessibility:** operate the icon, panel, slider and mute with
+      keyboard/touch. Check labels, focus, expanded state and Escape focus return.
+      Verify zero/intermediate/full slider levels, immediate mute, preserved
+      level after unmute and no replay of pre-mute effects.
+- [ ] **Local cues:** check join once, Thief confirmed movement, Navigator pencil
+      on successful guess/first path edit only, and Saboteur placement/door lock.
+      Invalid requests, redraws and duplicate snapshots must not create sounds.
+      Current initial menu choices are silent; form buttons use the switch cue.
+- [ ] **Lockdown/recovery:** trigger a trap. All heist audio stops; Saboteur gets
+      no lockdown hint. Recovery establishes a silent baseline without replay.
+- [ ] **Operator selection:** compare effective disable with a still-valid
+      original selection made stale by Thief movement before use. Both accepted
+      uses consume cooldown; neither sound may disclose effectiveness. Expired
+      rejected selections stay silent. Door unlock is intentionally silent.
+- [ ] **Trap removal:** only the Saboteur's accepted removal of the requested ID,
+      subsequently absent in its authorized snapshot, may confirm release audio.
+      Unrelated trap disappearance and other players must not hear a removal cue.
+- [ ] **Disconnect/loading:** disconnect or close the room while audio loads and
+      during play. Old sounds stop; completing old loads or ACKs must not restart
+      them. Rejoin/new matches must not inherit stale effects or duplicate music.
+- [ ] **Both results:** play gift victory and timeout in separate matches,
+      including timeout during lockdown. The correct result cue replaces gameplay
+      once; cancellation/disconnect alone is not a victory cue.
+- [ ] **Four-player privacy:** with fixed local volume, compare what each role
+      hears during the cases above. Hidden traps, Thief movement and scan refresh
+      must not produce unauthorized extra cues, positional variants or volume/
+      tempo changes. Record a confirmed-cue positive control; a missed volatile
+      confirmation may drop a cue and is not permission for ACK-only playback.
+
+Retain failures and untested combinations in the report. Do not mark #27 complete
+on automated tests alone; final #14/#20 checks and human listening remain separate
+gates. This preparation does not claim any checklist item was executed.
