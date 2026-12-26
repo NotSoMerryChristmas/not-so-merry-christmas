@@ -19,7 +19,8 @@ are post-hackathon possibilities, not release requirements or blockers.
   Approved initial playtesting values are 10 initial / 15 maximum traps, subject
   to balancing; placement cooldown 10s, permanent door locks until Operator unlock,
   15s lock cooldown and 5s relock protection after unlock.
-- Safe routes, non-stacking 10s heist lockdown, continuing timer, fresh recovery,
+- Operator-solvable routes (initially trap-free), non-stacking 10s heist lockdown,
+  continuing 5-minute timer, fresh recovery,
   immediate gift victory and timeout defeat; no extraction.
 - Cohesive factory pixel art, English UI, accessible controls and readable tiles
   following [Visual Design](VISUAL_DESIGN.md).

@@ -107,7 +107,7 @@ the hackathon game. Existing consumed-trap and safe-route protections remain.
 
 | Parameter               | Initial proposal | Status                                                         |
 | ----------------------- | ---------------- | -------------------------------------------------------------- |
-| Match duration          | 7 minutes        | Subject to playtesting                                         |
+| Match duration          | 5 minutes        | Subject to playtesting                                         |
 | Thief movement cooldown | 1 second         | Proposed initial value; subject to playtesting                 |
 | Minimum spawn route     | 35 moves         | Static BFS with open doors; starting position only             |
 | Initial / maximum traps | 10 / 15          | Implemented initial playtesting defaults; subject to balancing |
@@ -138,8 +138,11 @@ These defaults resolve the corresponding four-player questions:
   original selected target. CONTRACTS.md defines scan expiry and safe stale-target
   behavior; old requestId-only payloads are invalid. No affected count is revealed.
 - Saboteur places traps and locks doors until Operator unlock under server validation.
-  Initial placement reserves a trap-free route; later placements/locks must
-  preserve a trap-free route from the Thief to the gift.
+  Initial placement still reserves a trap-free route. Later placements/locks
+  may obstruct the last clear route when the Operator can clear its obstacles
+  sequentially from reachable adjacent tiles. Walls and obstacles outside
+  available Operator capabilities must not disconnect the gift. Cooldowns may
+  be waited out; this structural check does not guarantee arrival before timeout.
 - A triggered trap is consumed. Lockdown does not stack or refresh; recovery
   replaces the locked view with a fresh authorized view. This plus route safety
   prevents unavoidable repeated penalty loops.

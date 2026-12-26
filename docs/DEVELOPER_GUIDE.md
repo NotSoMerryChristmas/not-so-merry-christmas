@@ -286,3 +286,12 @@ locked-view clearing were checked.
 | Saboteur  | [Screenshot](issue73/saboteur-1920x1080.png)  | [Screenshot](issue73/saboteur-1366x768.png)  |
 
 Final visual approval and merge remain with the repository owner.
+
+## Live route safety and five-minute matches
+
+DEFAULT_BALANCE.matchDurationMs is 300_000. Live placement and door locks may
+block the last clear path if the Operator can clear obstacles sequentially; see
+[Contracts](CONTRACTS.md#map-coordinates-spawning-and-initial-traps) for the exact reachability rule.
+Initial spawn reservations, 35-move minimum, ten initial / fifteen installed traps
+and every ability/lockdown cooldown are unchanged. The screenshots above record
+the earlier seven-minute layout review; they are not current timer evidence.

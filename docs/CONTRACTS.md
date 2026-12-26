@@ -42,8 +42,9 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
 - Navigator map/doors stay static; Thief gets local blocked/walkable
   cells with optional visible wall decor (#73). Locked heist projections contain no scanner/token/timer/world data.
   Deadline/role/lockdown checks precede target lookup, and timeout/result ordering
-  is unchanged. All installed traps and every permanent lock block safe-route
-  validation; an unlock only removes an obstacle. No automatic opening timer.
+  is unchanged. Live safe-route validation allows sequential Operator-solvable
+  obstacles on the last route (see Map, coordinates, spawning and initial traps below); an unlock only
+  removes an obstacle. No automatic opening timer.
 - Existing renderer, Saboteur lock state/button and audio lock-confirmation
   consumers use boolean lock state. Operator client transport/store now dispatch unlock, and the radar separates trap
   and locked-door targets. Selection retains kind, original scanToken, receivedAt
@@ -247,8 +248,8 @@ installed; initial traps carry no separate ownership or inventory rules.
 
 Removal only eliminates a routing obstacle and cannot invalidate an existing
 safe route; do not introduce an additional route-based rejection for removal.
-Placement/door locking must continue treating every installed trap (disabled
-included) and locked door as blocked for the safety check. Door defaults
+Placement/door locking must preserve Operator-solvable reachability as defined
+in Map, coordinates, spawning and initial traps. Door defaults
 are permanent locks, 5000 ms relock protection / 15000 ms lock cooldown, placement cooldown remains 10000 ms.
 Rejected removal changes neither canonical traps nor gameplay cooldowns.
 
@@ -531,17 +532,39 @@ Initial placement must be finite and valid, with no unbounded random retry:
 Live trap placement uses an empty floor tile, not gift, door, occupied Thief tile,
 or existing trap. Disabled traps still occupy slots; consumed traps do not.
 At most maxTraps are installed. Initial ability cooldowns are zero.
-Placement and door lock must preserve a path from current Thief to gift with all
-installed traps (including disabled traps) and locked doors treated as blocked
-for this safety check. Initial reservation guarantees this invariant at start.
-Door locks on an already-locked or Thief-occupied door are rejected.
-This conservative MVP safety rule prevents unavoidable penalty cycles; it does
-not make traps impassable for movement. Trap and door details fail generically.
+Placement and door lock must preserve an Operator-solvable cardinal path from
+current Thief to gift, rather than an uninterrupted trap-free path. Initial
+placement remains stricter: its reserved trap-free route and spawn protection
+are unchanged. Live validation uses the server-private static geometry and the
+proposed obstacle together with existing installed traps and locked doors:
+
+- Walls always block. With an assigned Operator and scanner range >= 1 tile,
+  every locked door is unlockable from a reachable cardinal neighbor.
+- With that capability and a positive disable duration (default 5 seconds),
+  each trap can be disabled from its adjacent approach tile. Wait until movement
+  and the shared 10-second ability cooldown are ready before disabling, then
+  enter during the disable window. Disabled traps still occupy capacity.
+- A trap reactivating underneath a stationary Thief does not trigger: entry is
+  required. Thus the Thief may wait on that tile for the shared cooldown before
+  clearing the next trap/door. Unlock is permanent; occupied doors cannot relock.
+- Without the required Operator capability, the corresponding obstacles remain
+  blocked for route validation. A structurally disconnected gift remains invalid;
+  rejected placement/lock leaves state and gameplay cooldown unchanged.
+
+This is cooperative structural reachability, not a promise to win before the
+remaining deadline or against future Saboteur actions. Do not add a remaining-time
+placement cutoff. Lockdown temporarily suspends heist actions but does not make
+an otherwise solvable route permanently invalid. Actual actions still require
+fresh authorized scans and obey role, token, cooldown, duration, relock protection,
+lockdown and deadline checks; the route check changes none of those rules.
+Door locks on an already-locked or Thief-occupied door are rejected. No route,
+solver/capability metadata or reason is added to projections/ACKs. Trap and door
+details fail generically.
 
 ## Gameplay timing and projections
 
 DEFAULT_BALANCE in balance.ts centralizes public configurable provisional values:
-600,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
+300,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
 / range 1 tile;
 trap placement cooldown 10,000 ms; door relock protection **5,000 ms / lock cooldown 15,000 ms**;
 initial/max traps 10/15 and minSpawnDistanceMoves 35. Disabled traps still count

@@ -90,7 +90,7 @@ test.each([4999, 5000])(
     expect(m.operatorReadyAt).toBe(age === 4999 ? 14999 : 0);
   },
 );
-test('wrong targets/role, lockdown, trap selection and safe-route closure cannot bypass authorization', () => {
+test('wrong targets/role, lockdown and trap selection cannot bypass authorization; final route may lock', () => {
   const m = fixture();
   m.traps = [{ id: 'trap', x: 2, y: 3 }];
   lock(m);
@@ -139,8 +139,8 @@ test('wrong targets/role, lockdown, trap selection and safe-route closure cannot
   for (let x = 2; x <= 6; x++) corridor.map.tiles[2]![x] = 'floor';
   corridor.map.tiles[2]![3] = 'door';
   corridor.map.gift = { x: 6, y: 2 };
-  expect(lock(corridor)).toEqual({ error: 'ACTION_REJECTED' });
-  expect(corridor.lockedDoors.size).toBe(0);
+  expect(lock(corridor)).toEqual({});
+  expect(corridor.lockedDoors.size).toBe(1);
 });
 test('real Socket.IO unlock uses strict ACK, role, token and fixed-cadence projection rules', async () => {
   h = await createTestHarness();
@@ -190,6 +190,73 @@ test('real Socket.IO unlock uses strict ACK, role, token and fixed-cadence proje
   expect(nav.latest().view).not.toHaveProperty('doors');
   expect(await op.request('operator:unlock-door', payload)).toMatchObject({
     code: 'COOLDOWN',
+  });
+  for (const bot of room.group) bot.validate();
+});
+
+test('real clients traverse the last route using Operator unlock and selected trap disable', async () => {
+  h = await createTestHarness();
+  const room = await h.room();
+  const result = vi.mocked(initializeMatch).mock.results[0];
+  if (result?.type !== 'return') throw Error();
+  const m = result.value as ReturnType<typeof initializeMatch>;
+  const base = fixture();
+  m.map = base.map;
+  m.map.tiles = Array.from({ length: 21 }, () =>
+    Array.from({ length: 21 }, () => 'wall'),
+  );
+  for (let x = 2; x <= 6; x++) m.map.tiles[2]![x] = 'floor';
+  m.map.tiles[2]![3] = 'door';
+  m.map.gift = { x: 6, y: 2 };
+  m.thief = base.thief;
+  m.traps = [];
+  const sb = room.role('saboteur'),
+    op = room.role('operator'),
+    th = room.role('thief');
+  expect(await sb.request('saboteur:lock-door', { doorId: 'd' })).toMatchObject(
+    { ok: true },
+  );
+  expect(
+    await sb.request('saboteur:place-trap', { position: { x: 4, y: 2 } }),
+  ).toMatchObject({ ok: true });
+  await h.tick(100);
+  let view = op.latest().view;
+  if (view.kind !== 'operator') throw Error();
+  expect(
+    await op.request('operator:unlock-door', {
+      direction: 'E',
+      scanToken: view.scanToken,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(await th.request('thief:move', { direction: 'east' })).toMatchObject({
+    ok: true,
+  });
+  await h.tick(10100);
+  view = op.latest().view;
+  if (view.kind !== 'operator') throw Error();
+  expect(
+    await op.request('operator:disable', {
+      direction: 'E',
+      scanToken: view.scanToken,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(await th.request('thief:move', { direction: 'east' })).toMatchObject({
+    ok: true,
+  });
+  expect(m.thief).toEqual({ x: 4, y: 2 });
+  expect(m.lockdownUntil).toBe(0);
+  await h.tick(11100);
+  expect(await th.request('thief:move', { direction: 'east' })).toMatchObject({
+    ok: true,
+  });
+  await h.tick(12100);
+  const finished = th.next('match:finished');
+  expect(await th.request('thief:move', { direction: 'east' })).toMatchObject({
+    ok: true,
+  });
+  expect(await finished).toMatchObject({
+    winner: 'heist',
+    reason: 'gift_reached',
   });
   for (const bot of room.group) bot.validate();
 });

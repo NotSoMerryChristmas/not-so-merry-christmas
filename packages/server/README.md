@@ -82,7 +82,7 @@ Tests inject a monotonic clock and optionally a cancellable snapshot scheduler;
 the default scheduler is separately checked at 99/100/300 ms using fake intervals
 while real Socket.IO networking remains active. Paired private fixtures verify
 hidden-change noninterference with authorized positive controls. No test claims
-browser/Phaser integration. Focused ability tests cover safe-route refusal, cooldown
+browser/Phaser integration. Focused ability tests cover Operator-solvable routes and impossible-route refusal, cooldown
 and duration boundaries, Operator refresh/empty use, lockdown, and strict ACKs.
 The deadline scheduler is injectable for deterministic callback/race/lifecycle
 tests while the default timeout registration is checked with real Socket.IO clients.

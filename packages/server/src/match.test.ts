@@ -61,9 +61,9 @@ test('authored map has nine valid unique doors and remains connected/server-owne
     expect(map.tiles[door.y]![door.x]).toBe('door');
   }
 });
-test('default match duration is seven minutes and anchored to the server start', () => {
-  expect(DEFAULT_BALANCE.matchDurationMs).toBe(420_000);
-  expect(initializeMatch(ids, 123).deadline).toBe(420_123);
+test('default match duration is five minutes and anchored to the server start', () => {
+  expect(DEFAULT_BALANCE.matchDurationMs).toBe(300_000);
+  expect(initializeMatch(ids, 123).deadline).toBe(300_123);
 });
 test('sampled random spawns preserves protected neighborhood and a trap-free route', () => {
   // Deterministic selections exercise distant candidate indices.

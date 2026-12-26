@@ -96,7 +96,7 @@ test('all 20 spawn choices work with ten random traps, protected spawn and reser
       ),
     ).toBe(true);
     expect(match.map.doors).toHaveLength(9);
-    expect(match.deadline).toBe(420_000);
+    expect(match.deadline).toBe(300_000);
   }
   expect(spawns.size).toBe(20);
   expect(layouts.size).toBeGreaterThan(40);

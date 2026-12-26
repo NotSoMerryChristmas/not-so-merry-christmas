@@ -40,7 +40,7 @@ test('main menu offers choices first, with no exposed form', () => {
   expect(html).toContain('>How to play<');
   expect(html).not.toContain('<input');
   expect(html).toContain('The Christmas Heist');
-  expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 7 MINUTES');
+  expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 5 MINUTES');
   expect(html).toMatch(/class="menu-artwork" aria-hidden="true"/);
   expect(html).toContain('class="menu-controls menu-controls-choice"');
   expect(html).toContain('class="menu-heading"');
@@ -108,7 +108,7 @@ test('how to play explains the four roles and the win conditions', () => {
   const html = menuHtml('help');
   for (const role of ['Thief', 'Navigator', 'Operator', 'Saboteur'])
     expect(html).toContain(role);
-  expect(html).toContain('7-minute timer');
+  expect(html).toContain('5-minute timer');
   expect(html).toContain('10 traps');
   expect(html).toContain('maximum 15 installed');
 });
@@ -468,7 +468,7 @@ test('result artwork switches to a single-column stack at mobile widths', () => 
 });
 
 test('clock and readiness texts round up', () => {
-  expect(formatClock(420_000)).toBe('7:00');
+  expect(formatClock(300_000)).toBe('5:00');
   expect(formatClock(59_001)).toBe('1:00');
   expect(formatClock(0)).toBe('0:00');
   expect(readiness(0, 'Ready')).toBe('Ready');
@@ -507,7 +507,7 @@ test.each(['navigator', 'saboteur'] as const)(
     const state = {
       matchId: 'layout',
       phase: 'playing',
-      remainingMs: 420000,
+      remainingMs: 300000,
       role,
       view,
     } as MatchState;

@@ -219,7 +219,7 @@ test('movement uses shared request validation/role/phase/ID rules and live proje
   if (after.view.kind !== 'saboteur') throw new Error('Wrong role');
   expect(after.view.thiefPosition).toEqual(path[1]);
   const navAfter = latest(navigator);
-  expect({ ...navAfter, remainingMs: 420000 }).toEqual(before);
+  expect({ ...navAfter, remainingMs: 300000 }).toEqual(before);
   expect(
     (
       await request(thief, 'thief:move', {

@@ -25,7 +25,7 @@ reconnect recovery.
 | **Saboteur**  | Full maze, live Thief position, traps and door states                                                 | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
-Saboteur wins if the initial **7-minute** timer expires first. There is no
+Saboteur wins if the initial **5-minute** timer expires first. There is no
 extraction phase. An active trap is consumed on entry and causes a **10-second
 team-wide lockdown**: heist controls and information disappear while the timer
 continues; Saboteur stays active. Disconnecting or leaving during play cancels
@@ -36,8 +36,8 @@ separate labelled radar targets; final human/UI integration verification is pend
 
 Server ability defaults are 5-second selected-trap disable / 10-second Operator
 cooldown, 10 initial / 15 maximum installed traps, 10-second placement cooldown,
-and permanent door lock / 15-second lock cooldown, with 5-second protection after Operator unlock. Placement and locks preserve a
-safe route. These balancing values remain subject to playtesting; the confirmed
+and permanent door lock / 15-second lock cooldown, with 5-second protection after Operator unlock. Placement and locks preserve an Operator-solvable
+route, allowing obstacles on the last clear path. These balancing values remain subject to playtesting; the confirmed
 lockdown rule is unchanged. See [GDD](docs/GDD.md) and
 [Contracts](docs/CONTRACTS.md) for exact rules and the target/current distinction.
 
