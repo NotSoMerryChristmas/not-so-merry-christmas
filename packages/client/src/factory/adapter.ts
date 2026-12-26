@@ -116,7 +116,8 @@ export function createPhaserAdapter(
       const door = view.map.doors.find(here);
       if (!door || view.doorLockCooldownMs > 0) return;
       const state = view.doors.find((d) => d.id === door.id);
-      if (state?.lockedRemainingMs === 0) callbacks.onLockDoor(door.id);
+      if (state && !state.locked && state.relockProtectedRemainingMs === 0)
+        callbacks.onLockDoor(door.id);
       return;
     }
     if (view.trapPlacementCooldownMs === 0 && view.traps.length < view.maxTraps)

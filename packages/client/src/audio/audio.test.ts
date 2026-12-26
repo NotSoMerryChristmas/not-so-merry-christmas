@@ -78,6 +78,7 @@ test.each([true, false])(
         kind: 'operator',
         scanToken: 'opaque',
         trapDirections: stale ? [] : ['E'],
+        lockedDoorDirections: [],
         abilityCooldownMs: 0,
       },
     };

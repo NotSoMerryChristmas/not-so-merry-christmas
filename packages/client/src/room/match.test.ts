@@ -51,7 +51,7 @@ const saboteurView: SaboteurView = {
   gift: { x: 2, y: 0 },
   thiefPosition: { x: 0, y: 0 },
   traps: [],
-  doors: [{ id: 'd1', lockedRemainingMs: 0 }],
+  doors: [{ id: 'd1', locked: false, relockProtectedRemainingMs: 0 }],
   trapPlacementCooldownMs: 0,
   doorLockCooldownMs: 0,
 };
@@ -281,6 +281,7 @@ test('the map clears for Operator, disconnect and room closure', async () => {
       kind: 'operator',
       scanToken: 'token',
       trapDirections: [],
+      lockedDoorDirections: [],
       abilityCooldownMs: 0,
     },
   };

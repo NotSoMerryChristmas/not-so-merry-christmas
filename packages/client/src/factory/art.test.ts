@@ -90,7 +90,7 @@ test.each([
   const locked = {
     ...view,
     map,
-    doors: [{ id: 'gate', lockedRemainingMs: 5000 }],
+    doors: [{ id: 'gate', locked: true, relockProtectedRemainingMs: 0 }],
   };
   const closed = commands((c) => paint(c, locked, 0, 0, textures));
   const open = commands((c) =>

@@ -6,19 +6,16 @@ import { purgeScans, trapDirection } from './operator-scans.js';
 
 export type Ability =
   | { kind: 'disable'; direction: TrapDirection; scanToken: string }
+  | { kind: 'unlock-door'; direction: TrapDirection; scanToken: string }
   | { kind: 'remove-trap'; trapId: string }
   | { kind: 'place-trap'; position: Position }
   | { kind: 'lock-door'; doorId: string };
 const key = ({ x, y }: Position) => `${x},${y}`;
-/** Conservative safety check: every installed trap and unexpired locked door blocks routing. */
-function safeRoute(
-  match: CanonicalMatch,
-  now: number,
-  extra: Position,
-): boolean {
+/** Conservative safety check: every installed trap and permanently locked door blocks routing. */
+function safeRoute(match: CanonicalMatch, extra: Position): boolean {
   const blocked = new Set(match.traps.map(key));
   for (const door of match.map.doors)
-    if ((match.doorLockedUntil.get(door.id) ?? 0) > now) blocked.add(key(door));
+    if (match.lockedDoors.has(door.id)) blocked.add(key(door));
   blocked.add(key(extra));
   return reachablePaths(match.map, match.thief, blocked).has(
     key(match.map.gift),
@@ -30,11 +27,15 @@ export function useAbility(
   ability: Ability,
   now: number,
 ): { error?: ErrorCode; result?: ReturnType<typeof finishMatch> } {
-  if (ability.kind === 'disable') purgeScans(match, now);
+  if (ability.kind === 'disable' || ability.kind === 'unlock-door')
+    purgeScans(match, now);
   if (match.result) return { error: 'WRONG_PHASE' };
   if (now >= match.deadline)
     return { error: 'WRONG_PHASE', result: finishMatch(match, 'time_expired') };
-  const required = ability.kind === 'disable' ? 'operator' : 'saboteur';
+  const required =
+    ability.kind === 'disable' || ability.kind === 'unlock-door'
+      ? 'operator'
+      : 'saboteur';
   if (match.roles.get(playerId) !== required) return { error: 'FORBIDDEN' };
   if (required === 'operator' && now < match.lockdownUntil)
     return { error: 'LOCKDOWN' };
@@ -45,12 +46,39 @@ export function useAbility(
     return {};
   }
   const readyAt =
-    ability.kind === 'disable'
+    ability.kind === 'disable' || ability.kind === 'unlock-door'
       ? match.operatorReadyAt
       : ability.kind === 'place-trap'
         ? match.trapPlacementReadyAt
         : match.doorLockReadyAt;
   if (now < readyAt) return { error: 'COOLDOWN' };
+  if (ability.kind === 'unlock-door') {
+    const scan = match.operatorScans.get(ability.scanToken);
+    const target = scan?.doors.get(ability.direction);
+    if (!scan || scan.playerId !== playerId || !target)
+      return { error: 'ACTION_REJECTED' };
+    match.operatorScans.delete(ability.scanToken);
+    const door = match.map.doors.find((d) => d.id === target.id);
+    if (
+      door &&
+      match.lockedDoors.get(target.id) === target.version &&
+      scan.thief.x === match.thief.x &&
+      scan.thief.y === match.thief.y &&
+      Math.max(
+        Math.abs(door.x - match.thief.x),
+        Math.abs(door.y - match.thief.y),
+      ) <= match.balance.operatorRangeTiles &&
+      trapDirection(match.thief, door) === ability.direction
+    ) {
+      match.lockedDoors.delete(target.id);
+      match.doorUnlockProtectedUntil.set(
+        target.id,
+        now + match.balance.doorRelockProtectionMs,
+      );
+    }
+    match.operatorReadyAt = now + match.balance.operatorDisableCooldownMs;
+    return {};
+  }
   if (ability.kind === 'disable') {
     const scan = match.operatorScans.get(ability.scanToken);
     const trapId = scan?.targets.get(ability.direction);
@@ -86,7 +114,7 @@ export function useAbility(
       key(p) === key(match.map.gift) ||
       match.traps.some((t) => key(t) === key(p)) ||
       match.traps.length >= match.balance.maxTraps ||
-      !safeRoute(match, now, p)
+      !safeRoute(match, p)
     )
       return { error: 'ACTION_REJECTED' };
     match.traps.push({ id: randomUUID(), x: p.x, y: p.y });
@@ -96,12 +124,13 @@ export function useAbility(
   const door = match.map.doors.find((door) => door.id === ability.doorId);
   if (
     !door ||
-    (match.doorLockedUntil.get(door.id) ?? 0) > now ||
+    match.lockedDoors.has(door.id) ||
+    (match.doorUnlockProtectedUntil.get(door.id) ?? 0) > now ||
     key(door) === key(match.thief) ||
-    !safeRoute(match, now, door)
+    !safeRoute(match, door)
   )
     return { error: 'ACTION_REJECTED' };
-  match.doorLockedUntil.set(door.id, now + match.balance.doorLockDurationMs);
+  match.lockedDoors.set(door.id, randomUUID());
   match.doorLockReadyAt = now + match.balance.doorLockCooldownMs;
   return {};
 }

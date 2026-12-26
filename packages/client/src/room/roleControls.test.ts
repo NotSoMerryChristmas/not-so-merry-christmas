@@ -32,7 +32,13 @@ function operator(
     phase: 'playing',
     remainingMs: 500_000,
     role: 'operator',
-    view: { kind: 'operator', scanToken, trapDirections, abilityCooldownMs },
+    view: {
+      kind: 'operator',
+      scanToken,
+      trapDirections,
+      lockedDoorDirections: [],
+      abilityCooldownMs,
+    },
   };
 }
 
@@ -55,7 +61,7 @@ const saboteurView: SaboteurView = {
   gift: { x: 2, y: 0 },
   thiefPosition: { x: 0, y: 0 },
   traps: [{ id: TRAP_ID, x: 2, y: 0, disabledRemainingMs: 0 }],
-  doors: [{ id: 'd1', lockedRemainingMs: 0 }],
+  doors: [{ id: 'd1', locked: false, relockProtectedRemainingMs: 0 }],
   trapPlacementCooldownMs: 4000,
   doorLockCooldownMs: 0,
 };
@@ -86,6 +92,8 @@ test('disable sends the selected direction with its original scan token', async 
   socket.serve('match:state', operator(TOKEN_A, ['NE']));
   store.select('NE');
   expect(store.getState().selection).toEqual({
+    kind: 'trap',
+    receivedAt: 1000,
     direction: 'NE',
     scanToken: TOKEN_A,
     expiresAt: 6000,
@@ -230,3 +238,121 @@ test('trap removal is not offered to other roles', async () => {
   void store.removeTrap(TRAP_ID);
   expect(socket.sent.length).toBe(sent);
 });
+
+test('door selection retains kind, original token and receipt; unlock shares cooldown and lifecycle', async () => {
+  const { store, socket, clock } = await inLobby();
+  const initial = operator(TOKEN_A, ['E']);
+  if (initial.view.kind !== 'operator') throw Error();
+  const doors = {
+    ...initial,
+    view: { ...initial.view, lockedDoorDirections: ['E' as const] },
+  };
+  socket.serve('match:state', doors);
+  store.select('E', 'door');
+  const selected = store.getState().selection;
+  expect(selected).toMatchObject({
+    kind: 'door',
+    scanToken: TOKEN_A,
+    receivedAt: 1000,
+    expiresAt: 6000,
+  });
+  clock.now = 3000;
+  socket.serve('match:state', {
+    ...doors,
+    view: { ...doors.view, scanToken: TOKEN_B },
+  });
+  expect(store.getState().selection).toBe(selected);
+  const work = store.disable();
+  expect(socket.last()).toMatchObject({
+    event: 'operator:unlock-door',
+    request: { requestId: 2, direction: 'E', scanToken: TOKEN_A },
+  });
+  socket.last().ack({ ok: true, requestId: 2 });
+  await work;
+  expect(store.getState().selection).toBeNull();
+  socket.serve('match:state', {
+    ...doors,
+    view: { ...doors.view, abilityCooldownMs: 10000 },
+  });
+  store.select('E');
+  const count = socket.sent.length;
+  await store.disable();
+  expect(socket.sent).toHaveLength(count);
+  socket.serve('match:state', doors);
+  store.select('E', 'door');
+  clock.now = 9000;
+  await store.disable();
+  expect(socket.sent).toHaveLength(count);
+  socket.serve('match:state', lockedOperator);
+  expect(store.getState().selection).toBeNull();
+});
+test('same-direction trap cannot retain or silently retarget a vanished door selection', async () => {
+  const { store, socket } = await inLobby();
+  const initial = operator(TOKEN_A, ['E']);
+  if (initial.view.kind !== 'operator') throw Error();
+  socket.serve('match:state', {
+    ...initial,
+    view: { ...initial.view, lockedDoorDirections: ['E'] },
+  });
+  store.select('E', 'door');
+  socket.serve('match:state', operator(TOKEN_B, ['E']));
+  expect(store.getState().selection).toBeNull();
+});
+test('late unlock ACK cannot pollute replacement match state', async () => {
+  const { store, socket } = await inLobby();
+  const initial = operator(TOKEN_A, []);
+  if (initial.view.kind !== 'operator') throw Error();
+  socket.serve('match:state', {
+    ...initial,
+    view: { ...initial.view, lockedDoorDirections: ['E'] },
+  });
+  store.select('E', 'door');
+  const pending = store.disable();
+  const old = socket.last();
+  socket.serve('match:state', operator(TOKEN_B, ['N'], 0, 'new-match'));
+  store.select('N');
+  old.ack({ ok: false, requestId: 2, code: 'ACTION_REJECTED' });
+  await pending;
+  expect(store.getState().actionError).toBeNull();
+  expect(store.getState().selection).toMatchObject({
+    kind: 'trap',
+    direction: 'N',
+    scanToken: TOKEN_B,
+  });
+});
+
+test.each(['lockdown', 'disconnect', 'result', 'role'] as const)(
+  'door selection and late ACK are discarded on %s',
+  async (boundary) => {
+    const { store, socket } = await inLobby();
+    const initial = operator(TOKEN_A, []);
+    if (initial.view.kind !== 'operator') throw Error();
+    socket.serve('match:state', {
+      ...initial,
+      view: { ...initial.view, lockedDoorDirections: ['E'] },
+    });
+    store.select('E', 'door');
+    const pending = store.disable();
+    const old = socket.last();
+    if (boundary === 'lockdown') socket.serve('match:state', lockedOperator);
+    else if (boundary === 'disconnect') socket.serve('disconnect');
+    else if (boundary === 'result')
+      socket.serve('match:finished', {
+        matchId: 'm1',
+        winner: 'saboteur',
+        reason: 'time_expired',
+      });
+    else
+      socket.serve('match:state', {
+        matchId: 'm1',
+        phase: 'playing',
+        role: 'thief',
+        remainingMs: 1,
+        view: { kind: 'thief', cells: [], moveCooldownMs: 0 },
+      });
+    old.ack({ ok: false, requestId: 2, code: 'ACTION_REJECTED' });
+    await pending;
+    expect(store.getState().selection).toBeNull();
+    expect(store.getState().actionError).toBeNull();
+  },
+);

@@ -147,6 +147,14 @@ export function createSocketRoomClient(
           ack,
         ),
       ),
+    unlockDoor: (direction, scanToken) =>
+      send((current, requestId, ack) =>
+        current.emit(
+          'operator:unlock-door',
+          { requestId, direction, scanToken },
+          ack,
+        ),
+      ),
     removeTrap: (trapId) =>
       send((current, requestId, ack) =>
         current.emit('saboteur:remove-trap', { requestId, trapId }, ack),

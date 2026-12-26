@@ -60,11 +60,11 @@ test('rejections preserve canonical state, cooldown equality succeeds and failed
     error: 'ACTION_REJECTED',
   });
 });
-test('locked door rejects until equality and updates only authorized terrain/door projection', () => {
+test('locked door never expires automatically and updates only authorized terrain/door projection', () => {
   const match = fixture();
   match.map.tiles[5]![6] = 'door';
   match.map.doors.push({ id: 'test-door', x: 6, y: 5 });
-  match.doorLockedUntil.set('test-door', 100);
+  match.lockedDoors.set('test-door', 'fixture-lock');
   const navigator = projectState(match, 'n', 0);
   expect(moveThief(match, 't', 'east', 99)).toEqual({
     error: 'ACTION_REJECTED',
@@ -75,7 +75,9 @@ test('locked door rejects until equality and updates only authorized terrain/doo
     thief.view.cells.find((cell) => cell.dx === 1 && cell.dy === 0)?.terrain,
   ).toBe('blocked');
   expect(projectState(match, 'n', 0)).toEqual(navigator);
-  expect(moveThief(match, 't', 'east', 100)).toEqual({});
+  expect(moveThief(match, 't', 'east', 100)).toEqual({
+    error: 'ACTION_REJECTED',
+  });
 });
 test('active trap is consumed; lockdown never refreshes and fresh recovery replaces every locked heist view', () => {
   const match = fixture();

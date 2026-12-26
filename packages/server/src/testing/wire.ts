@@ -56,6 +56,7 @@ const views = {
   operator: z.strictObject({
     kind: z.literal('operator'),
     trapDirections: z.array(direction),
+    lockedDoorDirections: z.array(direction),
     abilityCooldownMs: duration,
     scanToken: uuid,
   }),
@@ -68,7 +69,13 @@ const views = {
       traps: z.array(
         position.extend({ id: uuid, disabledRemainingMs: duration }),
       ),
-      doors: z.array(z.strictObject({ id, lockedRemainingMs: duration })),
+      doors: z.array(
+        z.strictObject({
+          id,
+          locked: z.boolean(),
+          relockProtectedRemainingMs: duration,
+        }),
+      ),
       trapPlacementCooldownMs: duration,
       doorLockCooldownMs: duration,
       maxTraps: z.number().int().positive(),

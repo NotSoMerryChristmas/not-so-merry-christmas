@@ -86,7 +86,7 @@ interface Props {
   readonly onPlaceTrap: (position: Position) => void;
   readonly onLockDoor: (doorId: DoorId) => void;
   readonly selection: OperatorSelection | null;
-  readonly onSelect: (direction: TrapDirection) => void;
+  readonly onSelect: (direction: TrapDirection, kind?: 'trap' | 'door') => void;
   readonly onDisable: () => void;
   readonly onRemoveTrap: (trapId: TrapId) => void;
   readonly onLeave: () => void;
@@ -256,7 +256,7 @@ function Scanner({
   readonly view: OperatorView;
   readonly selection: OperatorSelection | null;
   readonly now: number;
-  readonly onSelect: (direction: TrapDirection) => void;
+  readonly onSelect: (direction: TrapDirection, kind?: 'trap' | 'door') => void;
   readonly onDisable: () => void;
 }) {
   const detected = new Set(view.trapDirections);
@@ -272,7 +272,8 @@ function Scanner({
 
   const cell = ({ direction, label }: (typeof TRAP_DIRECTIONS)[number]) => {
     const hit = detected.has(direction);
-    const chosen = selection?.direction === direction;
+    const chosen =
+      selection?.kind === 'trap' && selection.direction === direction;
     return (
       <button
         key={direction}
@@ -306,9 +307,30 @@ function Scanner({
         </span>
         {TRAP_DIRECTIONS.slice(4).map(cell)}
       </div>
+      <div role="group" aria-label="Locked door directions">
+        <p>Locked doors</p>
+        {TRAP_DIRECTIONS.filter(({ direction }) =>
+          view.lockedDoorDirections.includes(direction),
+        ).map(({ direction, label }) => (
+          <button
+            key={direction}
+            type="button"
+            aria-label={label + ': locked door'}
+            aria-pressed={
+              selection?.kind === 'door' && selection.direction === direction
+            }
+            onClick={() => onSelect(direction, 'door')}
+          >
+            Door {direction}
+          </button>
+        ))}
+        {view.lockedDoorDirections.length === 0 && (
+          <p>No locked doors detected nearby.</p>
+        )}
+      </div>
       <p aria-live="polite">
         {!selection
-          ? 'Select a detected direction to disable its trap.'
+          ? 'Select a trap or locked door direction.'
           : remaining > 0
             ? `Selected: ${selectedName}. Use within ${Math.ceil(remaining / 100) / 10} s.`
             : 'Selection expired. Select a direction again.'}
@@ -320,9 +342,9 @@ function Scanner({
           if (canDisable) onDisable();
         }}
       >
-        Disable trap
+        {selection?.kind === 'door' ? 'Unlock door' : 'Disable trap'}
       </button>
-      <p>{readiness(view.abilityCooldownMs, 'Disable ability is ready.')}</p>
+      <p>{readiness(view.abilityCooldownMs, 'Operator ability is ready.')}</p>
     </div>
   );
 }
@@ -435,21 +457,21 @@ function SaboteurPanel({
       <p>{readiness(view.doorLockCooldownMs, 'You can lock a door.')}</p>
       <ul aria-label="Doors">
         {view.map.doors.map((door) => {
-          const lockedMs = locks.get(door.id)?.lockedRemainingMs ?? 0;
+          const locked = locks.get(door.id)?.locked ?? false;
+          const protectedMs =
+            locks.get(door.id)?.relockProtectedRemainingMs ?? 0;
           return (
             <li key={door.id}>
               <span className="name">
-                Door at ({door.x}, {door.y})
-                {lockedMs > 0
-                  ? ` – locked, ${Math.ceil(lockedMs / 1000)} s`
-                  : ''}
+                Door at ({door.x}, {door.y}){locked ? ' - locked' : ''}
               </span>
               <button
                 type="button"
                 className="secondary small"
-                aria-disabled={!lockReady || lockedMs > 0}
+                aria-disabled={!lockReady || locked || protectedMs > 0}
                 onClick={() => {
-                  if (lockReady && lockedMs <= 0) onLockDoor(door.id);
+                  if (lockReady && !locked && protectedMs === 0)
+                    onLockDoor(door.id);
                 }}
               >
                 Lock

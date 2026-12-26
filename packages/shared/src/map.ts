@@ -21,5 +21,6 @@ export interface TrapDto extends Position {
 }
 export interface DoorState {
   readonly id: DoorId;
-  readonly lockedRemainingMs: Milliseconds;
+  readonly locked: boolean;
+  readonly relockProtectedRemainingMs: Milliseconds;
 }
