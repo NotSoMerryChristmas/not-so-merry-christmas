@@ -25,7 +25,7 @@ reconnect recovery.
 | **Saboteur**  | Full maze, live Thief position, traps and door states                                                | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
-Saboteur wins if the initial **10-minute** timer expires first. There is no
+Saboteur wins if the initial **7-minute** timer expires first. There is no
 extraction phase. An active trap is consumed on entry and causes a **10-second
 team-wide lockdown**: heist controls and information disappear while the timer
 continues; Saboteur stays active. Disconnecting or leaving during play cancels

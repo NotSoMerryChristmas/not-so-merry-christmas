@@ -13,9 +13,8 @@ The owner-supplied final SVG supersedes the earlier PNG menu composition below.
 It is preserved unchanged from `main-menu-reference-final.svg`. Client decorative
 SVGs in `packages/client/src/screens/art/` extract its lights and vault/character
 artwork without redrawing them; menu actions remain real React controls. No
-external assets or generated artwork were added. The requested seven-minute
-menu caption is presentation only; the current server match duration remains
-unchanged and still requires a separate balancing decision.
+external assets or generated artwork were added. The seven-minute menu caption
+matches the current server-authoritative match duration.
 
 ## Earlier main menu concept
 

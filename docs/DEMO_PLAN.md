@@ -15,7 +15,7 @@ assignments. Random gameplay roles remain random and are independent of speakers
 | 0:00–0:35 | Emir                                                     | Pitch: three players communicate to steal the gift while a fourth delays them. Explain immediate gift victory and timeout victory                   |
 | 0:35–1:15 | Sena                                                     | Explain four role screens, information asymmetry, current controls and external voice. Identify unresolved UI limitations                           |
 | 1:15–1:45 | Alp                                                      | Show top-down factory presentation, 3×3 Thief visibility, neutral Navigator gates and authorized overlays; credit actual asset sources              |
-| 1:45–3:45 | All four players; Sena narrates UI, Alp map presentation | Run the rehearsed sequence below. Do not promise a full 10-minute match inside this segment                                                         |
+| 1:45–3:45 | All four players; Sena narrates UI, Alp map presentation | Run the rehearsed sequence below. Do not promise a full 7-minute match inside this segment                                                          |
 | 3:45–4:30 | Emir                                                     | Explain server authority, shared contracts and role-specific projections. Summarize actual revision-specific validation and remaining limits        |
 | 4:30–5:00 | Sena, with team                                          | Close with current status and next steps. Give the verified URL only if #21/#28 evidence supports it; otherwise say deployment/readiness is pending |
 

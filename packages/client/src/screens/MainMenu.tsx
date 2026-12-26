@@ -150,7 +150,7 @@ export function MainMenu(props: Props) {
             </li>
             <li>
               A triggered trap locks the heist team for 10 seconds. The heist
-              team wins at the gift; the Saboteur wins when the 10-minute timer
+              team wins at the gift; the Saboteur wins when the 7-minute timer
               runs out.
             </li>
             <li>There is no in-game chat: talk over voice.</li>
