@@ -308,6 +308,10 @@ li {
   border: 3px solid var(--surface);
   background: var(--bg);
 }
+.map-interactive:focus-within {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
 /* The adapter sets the canvas size inline; these limits keep its ratio. */
 .map canvas {
   display: block;

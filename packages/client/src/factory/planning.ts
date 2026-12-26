@@ -36,8 +36,9 @@ export function drawPlan(
   path: readonly Position[],
   guess: Position | null,
   scale = 1,
+  cursor: Position | null = null,
 ) {
-  if (!path.length && !guess) return;
+  if (!path.length && !guess && !cursor) return;
   c.setTransform(scale, 0, 0, scale, 0, 0);
   const center = (v: number) => v * size + size / 2;
   for (const [i, tile] of path.entries()) {
@@ -65,5 +66,13 @@ export function drawPlan(
         c.fillStyle = '#ffe98b';
         c.fillRect(x, y, 6, 6);
       }
+  }
+  if (cursor) {
+    c.strokeStyle = '#101d24';
+    c.lineWidth = 4;
+    c.strokeRect(cursor.x * size + 1, cursor.y * size + 1, size - 2, size - 2);
+    c.strokeStyle = '#ffe98b';
+    c.lineWidth = 2;
+    c.strokeRect(cursor.x * size + 3, cursor.y * size + 3, size - 6, size - 6);
   }
 }

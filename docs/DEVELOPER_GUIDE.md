@@ -102,6 +102,10 @@ Keyboard and focus:
 - Thief: arrow keys/WASD or the four buttons. Operator: Tab to a detected
   trap or locked-door direction, Enter to select, then Disable trap or Unlock door. Saboteur: Column/Row selects
   and Place trap, Remove per trap, Lock per door.
+- Navigator: select Guess or Path to focus the map. Arrow keys move the
+  highlighted tile; Enter/Space places a guess or starts a path. In Path mode,
+  arrow keys extend or backtrack one adjacent tile. Pointer and touch gestures
+  remain available.
 - When lockdown removes the focused control, focus moves to the lockdown
   message; when recovery removes the message, focus returns to the role heading.
 
@@ -115,10 +119,9 @@ panel 11.2:1, primary button text 6.4:1, gold labels/links 7.4:1, hint text
 8.4:1, error text 11.9:1; the small red title line is 4.1:1 and is kept at
 bold large-text size; input borders 3.2:1 and secondary button borders 3.8:1.
 
-Remaining limitations: Navigator Guess/Path drawing is pointer-only (adapter
-input); focus handling is checked manually because the client tests run in a
-plain Node environment without a DOM; physical phones and screen readers are
-not yet verified; the final pixel font is TBD.
+Remaining limitations: keyboard input has regression coverage, but focus
+styling/announcements require browser verification; physical phones and screen
+readers are not yet verified; the final pixel font is TBD.
 
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.

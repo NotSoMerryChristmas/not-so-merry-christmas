@@ -66,6 +66,9 @@ interface Props {
   readonly zoomed?: boolean;
   /** Map width in tiles, for the zoomed size. */
   readonly columns?: number;
+  /** Makes the Navigator canvas an interactive, keyboard-accessible surface. */
+  readonly interactive?: boolean;
+  readonly descriptionId?: string;
   /** Receives the mounted adapter (null after destroy) for Navigator tools. */
   readonly onAdapter?: (adapter: PhaserAdapter | null) => void;
 }
@@ -79,6 +82,8 @@ export function MapView({
   hidden = false,
   zoomed = false,
   columns,
+  interactive = false,
+  descriptionId,
   onAdapter,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -115,7 +120,7 @@ export function MapView({
     );
   return (
     <div
-      className={local ? 'map map-local' : zoomed ? 'map map-zoomed' : 'map'}
+      className={`${local ? 'map map-local' : zoomed ? 'map map-zoomed' : 'map'}${interactive ? ' map-interactive' : ''}`}
       style={
         columns === undefined
           ? undefined
@@ -123,8 +128,11 @@ export function MapView({
       }
       hidden={hidden}
       ref={container}
-      role="img"
+      role={interactive ? 'group' : 'img'}
       aria-label={label}
+      {...(interactive && descriptionId
+        ? { 'aria-describedby': descriptionId }
+        : {})}
     />
   );
 }

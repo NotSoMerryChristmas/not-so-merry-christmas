@@ -50,3 +50,30 @@ test('without a Phaser factory the map area says so instead of drawing', () => {
   expect(html).toContain('role="status"');
   expect(html).toContain('Map view is not available');
 });
+
+test('interactive Navigator map exposes its keyboard help to assistive technology', () => {
+  const html = renderToStaticMarkup(
+    <MapView
+      source={{
+        getState: () => {
+          throw new Error('not read during static rendering');
+        },
+        subscribe: () => () => {},
+      }}
+      createAdapter={() => fakeAdapter().adapter}
+      label="Navigator map"
+      interactive
+      descriptionId="navigator-map-help"
+      callbacks={{
+        onMove: () => {},
+        onPlaceTrap: () => {},
+        onLockDoor: () => {},
+        onRemoveTrap: () => {},
+      }}
+    />,
+  );
+  expect(html).toContain('class="map map-interactive"');
+  expect(html).toContain('role="group"');
+  expect(html).toContain('aria-label="Navigator map"');
+  expect(html).toContain('aria-describedby="navigator-map-help"');
+});

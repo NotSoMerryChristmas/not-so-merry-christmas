@@ -40,6 +40,8 @@ export function createPhaserAdapter(
   let tool: 'guess' | 'path' | null = null;
   let guess: Position | null = null;
   const path: Position[] = [];
+  let keyboardCursor: Position | null = null;
+  let keyboardFocused = false;
   let pointer: number | null = null;
   let strokeSounded = false;
   let tap: {
@@ -49,6 +51,86 @@ export function createPhaserAdapter(
     started: number;
     tile: Position;
   } | null = null;
+
+  function firstNavigableTile(): Position | null {
+    if (view?.kind !== 'navigator') return null;
+    for (let y = 0; y < view.map.height; y++)
+      for (let x = 0; x < view.map.width; x++) {
+        const tile = view.map.tiles[y]?.[x];
+        if (tile === 'floor' || tile === 'door') return { x, y };
+      }
+    return null;
+  }
+  function isNavigableTile(position: Position): boolean {
+    const tile =
+      view?.kind === 'navigator'
+        ? view.map.tiles[position.y]?.[position.x]
+        : undefined;
+    return tile === 'floor' || tile === 'door';
+  }
+  function updatePlan() {
+    const cursor = keyboardFocused && tool ? keyboardCursor : null;
+    plan = JSON.stringify([guess, path, cursor]);
+  }
+  function focusCanvas() {
+    if (view?.kind !== 'navigator') return;
+    keyboardFocused = true;
+    keyboardCursor ??= firstNavigableTile();
+    updatePlan();
+    draw();
+  }
+  function blurCanvas() {
+    keyboardFocused = false;
+    updatePlan();
+    draw();
+  }
+  function keydown(event: KeyboardEvent) {
+    if (
+      view?.kind !== 'navigator' ||
+      !tool ||
+      !keyboardFocused ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const delta: Record<string, Position> = {
+      ArrowUp: { x: 0, y: -1 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+    };
+    const step = delta[event.key];
+    if (step) {
+      event.preventDefault();
+      const current = keyboardCursor ?? firstNavigableTile();
+      if (!current) return;
+      const next = { x: current.x + step.x, y: current.y + step.y };
+      if (!isNavigableTile(next)) return;
+      keyboardCursor = next;
+      if (tool === 'path' && path.length) {
+        const before = path.map((p) => `${p.x},${p.y}`).join(';');
+        extendPath(path, next);
+        if (before !== path.map((p) => `${p.x},${p.y}`).join(';'))
+          onAnnotation?.();
+      }
+      updatePlan();
+      draw();
+      return;
+    }
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    if (!keyboardCursor || !isNavigableTile(keyboardCursor)) return;
+    if (tool === 'guess') {
+      guess = { ...keyboardCursor };
+      onAnnotation?.();
+    } else if (!path.length) {
+      path.push({ ...keyboardCursor });
+      onAnnotation?.();
+    }
+    updatePlan();
+    draw();
+  }
 
   function press(event: PointerEvent) {
     if (!view || !event.isPrimary || event.button !== 0) return;
@@ -139,6 +221,7 @@ export function createPhaserAdapter(
     if (!tile) return;
     if (tool === 'guess') {
       guess = tile;
+      keyboardCursor = tile;
       onAnnotation?.();
     } else {
       const before = path.map((p) => `${p.x},${p.y}`).join(';');
@@ -148,10 +231,11 @@ export function createPhaserAdapter(
         before !== path.map((p) => `${p.x},${p.y}`).join(';')
       ) {
         strokeSounded = true;
+        keyboardCursor = tile;
         onAnnotation?.();
       }
     }
-    plan = JSON.stringify([guess, path]);
+    updatePlan();
     draw();
   }
   function endStroke() {
@@ -163,6 +247,9 @@ export function createPhaserAdapter(
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', endStroke);
   canvas.addEventListener('pointerleave', endStroke);
+  canvas.addEventListener('focus', focusCanvas);
+  canvas.addEventListener('blur', blurCanvas);
+  canvas.addEventListener('keydown', keydown);
 
   function clear() {
     context.resetTransform();
@@ -189,7 +276,14 @@ export function createPhaserAdapter(
     context.save();
     clear();
     paint(context, view, reduced.matches ? 0 : now, step, textures, facing);
-    if (view.kind === 'navigator') drawPlan(context, path, guess, backingScale);
+    if (view.kind === 'navigator')
+      drawPlan(
+        context,
+        path,
+        guess,
+        backingScale,
+        keyboardFocused && tool ? keyboardCursor : null,
+      );
     context.restore();
     canvas.style.visibility = 'visible';
     painted = stamp;
@@ -229,19 +323,38 @@ export function createPhaserAdapter(
   function setView(next: RenderView | null) {
     if (disposed) return;
     if (!next || next.kind !== view?.kind) {
-      painted = '';
-      plan = '';
-      stepStart = -Infinity;
-      facing = 'right';
+      const hadKeyboardFocus = keyboardFocused;
+      keyboardFocused = false;
       guess = null;
       path.length = 0;
+      keyboardCursor = null;
       tool = null;
       endStroke();
       canvas.style.touchAction = 'auto';
       canvas.style.cursor = 'default';
+      if (hadKeyboardFocus) canvas.blur();
+      painted = '';
+      plan = '';
+      stepStart = -Infinity;
+      facing = 'right';
     } else if (stepped(view, next)) stepStart = performance.now();
     if (next) facing = projectedFacing(view, next, facing);
     view = next;
+    canvas.tabIndex = next?.kind === 'navigator' && tool !== null ? 0 : -1;
+    if (next?.kind === 'navigator') {
+      canvas.setAttribute('role', 'application');
+      canvas.setAttribute('aria-label', 'Navigator planning map');
+      canvas.setAttribute('aria-describedby', 'navigator-map-help');
+      canvas.setAttribute(
+        'aria-keyshortcuts',
+        'ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space',
+      );
+    } else {
+      canvas.removeAttribute('role');
+      canvas.removeAttribute('aria-label');
+      canvas.removeAttribute('aria-describedby');
+      canvas.removeAttribute('aria-keyshortcuts');
+    }
     const nextPixels = next ? visualKey(next) : '';
     if (!next || pixels !== nextPixels) {
       clear();
@@ -270,20 +383,27 @@ export function createPhaserAdapter(
       if (view?.kind !== 'navigator') return;
       endStroke();
       tool = next;
+      if (next === 'path' && path.length) keyboardCursor = path.at(-1)!;
+      else keyboardCursor ??= firstNavigableTile();
+      canvas.tabIndex = next ? 0 : -1;
       canvas.style.touchAction = next ? 'none' : 'auto';
       canvas.style.cursor = next ? 'crosshair' : 'default';
+      updatePlan();
+      if (next) canvas.focus();
+      else if (keyboardFocused) canvas.blur();
+      draw();
     },
     clearNavigatorGuess() {
       if (view?.kind !== 'navigator') return;
       guess = null;
-      plan = JSON.stringify([guess, path]);
+      updatePlan();
       draw();
     },
     clearNavigatorPath() {
       if (view?.kind !== 'navigator') return;
       endStroke();
       path.length = 0;
-      plan = JSON.stringify([guess, path]);
+      updatePlan();
       draw();
     },
     destroy() {
@@ -298,6 +418,9 @@ export function createPhaserAdapter(
       canvas.removeEventListener('pointerup', release);
       canvas.removeEventListener('pointercancel', endStroke);
       canvas.removeEventListener('pointerleave', endStroke);
+      canvas.removeEventListener('focus', focusCanvas);
+      canvas.removeEventListener('blur', blurCanvas);
+      canvas.removeEventListener('keydown', keydown);
       game?.events.off(Phaser.Core.Events.POST_RENDER, draw);
       game?.destroy(true);
       canvas.remove();

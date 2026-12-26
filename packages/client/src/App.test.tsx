@@ -369,6 +369,9 @@ test('navigator gets local planning tools', () => {
   });
   expect(html).toContain('aria-label="Planning tools"');
   expect(html).toMatch(/aria-pressed="false" aria-disabled="false"[^>]*>Guess/);
+  expect(html).toContain('aria-describedby="navigator-map-help"');
+  expect(html).toContain('Use arrow keys to move the highlighted tile.');
+  expect(html).toContain('press Enter or Space to start');
   expect(html).toContain('Clear path');
   expect(html).toContain('Marks stay on your screen only');
   // Without a map factory the tools cannot do anything.

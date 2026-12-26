@@ -83,10 +83,16 @@ function setup() {
     translate: vi.fn(),
     setTransform: vi.fn(),
     fillRect: vi.fn(),
+    strokeRect: vi.fn(),
   };
   const canvas = Object.assign(new EventTarget(), {
     width: 96,
     height: 96,
+    tabIndex: -1,
+    setAttribute: vi.fn(),
+    removeAttribute: vi.fn(),
+    focus: vi.fn(),
+    blur: vi.fn(),
     style: { visibility: '' },
     getContext: () => context,
     remove: vi.fn(),
@@ -96,6 +102,12 @@ function setup() {
       width: 450,
       height: 350,
     }),
+  });
+  canvas.focus.mockImplementation(() => {
+    canvas.dispatchEvent(new Event('focus'));
+  });
+  canvas.blur.mockImplementation(() => {
+    canvas.dispatchEvent(new Event('blur'));
   });
   const document = { createElement: () => canvas, hidden: false };
   vi.stubGlobal('document', document);
@@ -127,6 +139,13 @@ function setup() {
         }),
       );
   };
+  const key = (value: string) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), {
+      key: value,
+    });
+    canvas.dispatchEvent(event);
+    return event;
+  };
   return {
     mount,
     document,
@@ -135,6 +154,7 @@ function setup() {
     callbacks,
     canvas,
     context,
+    key,
     cancel,
     boot: () => start(0),
   };
@@ -484,6 +504,61 @@ test('annotation cue occurs only on successful local edits and once per path ges
   adapter.destroy();
   press(3, 1);
   expect(cue).toHaveBeenCalledTimes(2);
+});
+
+test('Navigator Guess and Path work by keyboard and stay local across lifecycle changes', () => {
+  const { mount, boot, canvas, context, callbacks, key } = setup();
+  const cue = vi.fn();
+  const adapter = mount(cue);
+  boot();
+  const navigator = fixture('navigator', false);
+  adapter.setView(navigator);
+  adapter.setNavigatorTool('guess');
+
+  expect(canvas.tabIndex).toBe(0);
+  expect(canvas.setAttribute).toHaveBeenCalledWith('role', 'application');
+  expect(canvas.setAttribute).toHaveBeenCalledWith(
+    'aria-describedby',
+    'navigator-map-help',
+  );
+  expect(canvas.focus).toHaveBeenCalledOnce();
+  expect(context.strokeRect).toHaveBeenCalled();
+  expect(key('ArrowRight').defaultPrevented).toBe(true);
+  expect(key('Enter').defaultPrevented).toBe(true);
+  expect(cue).toHaveBeenCalledTimes(1);
+
+  adapter.setNavigatorTool('path');
+  key('Enter');
+  key('ArrowRight');
+  key('ArrowDown');
+  key('ArrowUp');
+  const acceptedEdits = cue.mock.calls.length;
+  key('ArrowRight'); // A wall does not extend the route.
+  expect(cue).toHaveBeenCalledTimes(acceptedEdits);
+  expect(acceptedEdits).toBe(5);
+  expect(callbacks.onMove).not.toHaveBeenCalled();
+  expect(callbacks.onPlaceTrap).not.toHaveBeenCalled();
+  expect(callbacks.onLockDoor).not.toHaveBeenCalled();
+  expect(callbacks.onRemoveTrap).not.toHaveBeenCalled();
+
+  adapter.setView(null);
+  expect(canvas.tabIndex).toBe(-1);
+  expect(canvas.removeAttribute).toHaveBeenCalledWith('role');
+  key('Enter');
+  expect(cue).toHaveBeenCalledTimes(acceptedEdits);
+
+  adapter.setView(navigator);
+  adapter.setNavigatorTool('guess');
+  key('ArrowRight');
+  key('Enter');
+  const afterGuess = cue.mock.calls.length;
+  adapter.setView(fixture('saboteur', false));
+  key('ArrowRight');
+  key('Enter');
+  expect(cue).toHaveBeenCalledTimes(afterGuess);
+  adapter.destroy();
+  key('Enter');
+  expect(cue).toHaveBeenCalledTimes(afterGuess);
 });
 
 test('deterministic one-second paint workload for three authorized roles', () => {
