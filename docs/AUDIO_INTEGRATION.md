@@ -113,7 +113,20 @@ request is still awaiting its ACK. Its late success plus a subsequent authorized
 snapshot must stay silent; a fresh accepted-and-confirmed action is the positive
 control and must still play. Runtime audio code is unchanged.
 
-## Manual verification checklist (not yet performed)
+## Reported local check (2026-12-26)
+
+The user reported passing audio/music playback and mute/volume controls during
+the local multiplayer run described in
+[Multiplayer verification](MULTIPLAYER_TESTING.md). The exact tested commit,
+browser/OS, output devices and per-check observations were not recorded.
+
+This high-level result does not verify speaker/headphone comparisons, loop
+boundaries, detailed mix or voice intelligibility, role-specific audio privacy,
+physical-mobile autoplay, screen-reader behavior or public deployment. The
+detailed checklist below remains unchecked; do not infer those results from the
+reported control and playback pass.
+
+## Detailed manual verification checklist
 
 Use one reviewed client/server revision with four independent players, one per
 role. Start locally using [Developer Guide](DEVELOPER_GUIDE.md); do not deploy or
@@ -159,4 +172,5 @@ each item. Set a comfortable initial volume and keep external voice chat audible
 
 Retain failures and untested combinations in the report. Do not mark #27 complete
 on automated tests alone; final #14/#20 checks and human listening remain separate
-gates. This preparation does not claim any checklist item was executed.
+gates. The detailed checklist items above are not claimed as executed; the
+user-reported control/playback result is narrower.
