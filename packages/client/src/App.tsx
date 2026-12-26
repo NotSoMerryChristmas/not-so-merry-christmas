@@ -86,7 +86,13 @@ export function App({ store, createAdapter }: Props) {
   return (
     <main
       className={
-        [state.match && 'wide', !state.session && 'menu-screen']
+        [
+          state.match && 'wide',
+          (state.match?.role === 'navigator' ||
+            state.match?.role === 'saboteur') &&
+            'role-map-screen',
+          !state.session && 'menu-screen',
+        ]
           .filter(Boolean)
           .join(' ') || undefined
       }

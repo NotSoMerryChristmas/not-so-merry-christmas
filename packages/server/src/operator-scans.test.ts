@@ -292,7 +292,7 @@ test.each(['active', 'disabled', 'occupied'])(
     ).toEqual({ error: 'COOLDOWN' });
     const stateView = projectState(match, 's', 101).view;
     if (stateView.kind !== 'saboteur') throw new Error('Wrong role');
-    expect(stateView.maxTraps).toBe(10);
+    expect(stateView.maxTraps).toBe(15);
     expect(stateView.traps).toHaveLength(0);
     expect(stateView.trapPlacementCooldownMs).toBe(8899);
   },
@@ -300,7 +300,7 @@ test.each(['active', 'disabled', 'occupied'])(
 
 test('actual initial traps are removable and replacement creates a fresh active ID at cooldown equality', () => {
   const match = initializeMatch(['t', 'n', 'o', 's'], 0, { pick: () => 0 });
-  expect(match.traps).toHaveLength(6);
+  expect(match.traps).toHaveLength(10);
   const saboteur = [...match.roles].find(([, role]) => role === 'saboteur')![0];
   const trap = { ...match.traps[0]! };
   match.traps[0]!.disabledUntil = 50000;
@@ -308,7 +308,7 @@ test('actual initial traps are removable and replacement creates a fresh active 
   expect(
     useAbility(match, saboteur, { kind: 'remove-trap', trapId: trap.id }, 0),
   ).toEqual({});
-  expect(match.traps).toHaveLength(5);
+  expect(match.traps).toHaveLength(9);
   expect(
     useAbility(match, saboteur, { kind: 'place-trap', position: trap }, 999),
   ).toEqual({ error: 'COOLDOWN' });
@@ -355,36 +355,42 @@ test('removal rejection preserves canonical state and roles/deadline precede tar
   expect(FOUR_PLAYER_RULES.lockdownDurationMs).toBe(10000);
 });
 
-test('ten installed traps include disabled traps; removal frees one slot without refunding a running placement cooldown', () => {
+test('fifteen installed traps include disabled traps; removal frees one slot without refunding a running placement cooldown', () => {
   const match = fixture();
   match.map.gift = { x: 8, y: 8 };
   match.traps[0]!.disabledUntil = 200000;
   const positions = [
     ...Array.from({ length: 5 }, (_, i) => ({ x: 3 + i, y: 3 })),
     ...Array.from({ length: 4 }, (_, i) => ({ x: 3 + i, y: 4 })),
+    // Keep the southbound x=5 escape and the y=8 route to gift open.
+    { x: 3, y: 7 },
+    { x: 4, y: 7 },
+    { x: 6, y: 7 },
+    { x: 7, y: 7 },
+    { x: 8, y: 3 },
   ];
   positions.forEach((position, index) =>
     expect(
       useAbility(match, 's', { kind: 'place-trap', position }, index * 10000),
     ).toEqual({}),
   );
-  expect(match.traps).toHaveLength(10);
+  expect(match.traps).toHaveLength(15);
   expect(
     useAbility(
       match,
       's',
       { kind: 'remove-trap', trapId: match.traps[1]!.id },
-      85000,
+      135000,
     ),
   ).toEqual({});
-  expect(match.traps).toHaveLength(9);
-  expect(match.trapPlacementReadyAt).toBe(90000);
+  expect(match.traps).toHaveLength(14);
+  expect(match.trapPlacementReadyAt).toBe(140000);
   expect(
     useAbility(
       match,
       's',
       { kind: 'place-trap', position: { x: 3, y: 3 } },
-      85000,
+      135000,
     ),
   ).toEqual({ error: 'COOLDOWN' });
   expect(
@@ -392,17 +398,17 @@ test('ten installed traps include disabled traps; removal frees one slot without
       match,
       's',
       { kind: 'place-trap', position: { x: 3, y: 3 } },
-      90000,
+      140000,
     ),
   ).toEqual({});
-  expect(match.traps).toHaveLength(10);
+  expect(match.traps).toHaveLength(15);
   const before = structuredClone(match);
   expect(
     useAbility(
       match,
       's',
       { kind: 'place-trap', position: { x: 7, y: 4 } },
-      100000,
+      150000,
     ),
   ).toEqual({ error: 'ACTION_REJECTED' });
   expect(match).toEqual(before);

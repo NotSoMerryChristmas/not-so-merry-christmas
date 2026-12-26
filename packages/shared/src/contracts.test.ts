@@ -199,7 +199,9 @@ describe('compile-time wire boundaries', () => {
     expectTypeOf<
       Parameters<ServerToClientEvents['match:state']>
     >().toEqualTypeOf<[payload: MatchState]>();
-    expectTypeOf<keyof LocalCell>().toEqualTypeOf<'dx' | 'dy' | 'terrain'>();
+    expectTypeOf<keyof LocalCell>().toEqualTypeOf<
+      'dx' | 'dy' | 'terrain' | 'decor'
+    >();
     expectTypeOf<{
       requestId: number;
       direction: 'diagonal';
@@ -224,7 +226,7 @@ test('represents a static authorized map without private runtime fields', () => 
     doors: [{ id: 'fixture-door', x: 1, y: 1 }],
   };
   expectTypeOf<keyof MapDto>().toEqualTypeOf<
-    'width' | 'height' | 'tiles' | 'doors'
+    'width' | 'height' | 'tiles' | 'doors' | 'decorations'
   >();
   const encoded = JSON.parse(JSON.stringify(map)) as MapDto;
   expect(encoded.tiles[1]?.[1]).toBe('door');
@@ -232,8 +234,9 @@ test('represents a static authorized map without private runtime fields', () => 
 });
 
 test('migration has exact request and local adapter boundaries', () => {
-  expect(DEFAULT_BALANCE.initialTrapCount).toBe(6);
-  expect(DEFAULT_BALANCE.maxTraps).toBe(10);
+  expect(DEFAULT_BALANCE.initialTrapCount).toBe(10);
+  expect(DEFAULT_BALANCE.minSpawnDistanceMoves).toBe(35);
+  expect(DEFAULT_BALANCE.maxTraps).toBe(15);
   expect(FOUR_PLAYER_RULES.operatorScanTtlMs).toBe(5000);
   expect(FOUR_PLAYER_RULES.operatorScanCacheLimit).toBe(51);
   expectTypeOf<keyof OperatorDisableRequest>().toEqualTypeOf<

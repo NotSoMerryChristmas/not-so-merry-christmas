@@ -145,7 +145,7 @@ test('locks persist until Operator unlock, preserves Navigator and respects cool
     useAbility(m, 's', { kind: 'lock-door', doorId: 'unknown' }, 15001),
   ).toEqual({ error: 'ACTION_REJECTED' });
 });
-test('safe route treats disabled traps and locked doors as blocked; refuses final route closure', () => {
+function corridor() {
   const m = fixture();
   m.map.tiles = Array.from({ length: 21 }, () =>
     Array.from({ length: 21 }, () => 'wall' as const),
@@ -153,6 +153,48 @@ test('safe route treats disabled traps and locked doors as blocked; refuses fina
   for (let x = 2; x <= 6; x++) m.map.tiles[2]![x] = 'floor';
   m.map.tiles[2]![3] = 'door';
   m.map.gift = { x: 6, y: 2 };
+  return m;
+}
+
+test('last route accepts a lock and consecutive traps that Operator can clear without lockdown', () => {
+  const m = corridor();
+  expect(useAbility(m, 's', { kind: 'lock-door', doorId: 'door' }, 0)).toEqual(
+    {},
+  );
+  expect(
+    useAbility(m, 's', { kind: 'place-trap', position: { x: 4, y: 2 } }, 0),
+  ).toEqual({});
+  expect(
+    useAbility(m, 's', { kind: 'place-trap', position: { x: 5, y: 2 } }, 10000),
+  ).toEqual({});
+  const act = (kind: 'disable' | 'unlock-door', now: number) => {
+    const state = projectState(m, 'o', now);
+    if (state.view.kind !== 'operator') throw Error('Wrong role');
+    expect(
+      useAbility(
+        m,
+        'o',
+        { kind, direction: 'E', scanToken: state.view.scanToken },
+        now,
+      ),
+    ).toEqual({});
+  };
+  act('unlock-door', 10000);
+  expect(moveThief(m, 't', 'east', 10000)).toEqual({});
+  act('disable', 20000);
+  expect(moveThief(m, 't', 'east', 20000)).toEqual({});
+  // A trap reactivating under a stationary Thief does not trigger on occupancy.
+  // Wait out the shared cooldown, then disable the next original target.
+  expect(m.traps[0]!.disabledUntil ?? 0).toBe(25000);
+  act('disable', 30000);
+  expect(moveThief(m, 't', 'east', 30000)).toEqual({});
+  expect(m.lockdownUntil).toBe(0);
+  expect(moveThief(m, 't', 'east', 31000).result?.reason).toBe('gift_reached');
+});
+
+test('structurally disconnected gift rejects trap placement and locking atomically', () => {
+  const m = corridor();
+  m.map.tiles[2]![5] = 'wall';
   for (const action of [
     { kind: 'lock-door', doorId: 'door' },
     { kind: 'place-trap', position: { x: 4, y: 2 } },
@@ -161,22 +203,29 @@ test('safe route treats disabled traps and locked doors as blocked; refuses fina
     expect(useAbility(m, 's', action, 0)).toEqual({ error: 'ACTION_REJECTED' });
     expect(m).toEqual(before);
   }
-  // Two parallel exits; disabled trap on one must prevent locking the other.
-  m.map.tiles[3]![2] = 'floor';
-  m.map.tiles[3]![3] = 'floor';
-  m.map.tiles[3]![4] = 'floor';
-  m.traps = [{ id: 'disabled', x: 3, y: 3, disabledUntil: 100000 }];
-  expect(useAbility(m, 's', { kind: 'lock-door', doorId: 'door' }, 0)).toEqual({
-    error: 'ACTION_REJECTED',
-  });
-  m.traps = [];
-  expect(useAbility(m, 's', { kind: 'lock-door', doorId: 'door' }, 0)).toEqual(
-    {},
-  );
-  expect(
-    useAbility(m, 's', { kind: 'place-trap', position: { x: 3, y: 3 } }, 0),
-  ).toEqual({ error: 'ACTION_REJECTED' });
 });
+
+test('unrecoverable final-route obstacles reject without state or cooldown changes', () => {
+  for (const failure of ['no-operator', 'range', 'duration'] as const) {
+    const m = corridor();
+    if (failure === 'no-operator') m.roles.delete('o');
+    if (failure === 'range')
+      m.balance = { ...m.balance, operatorRangeTiles: 0 };
+    if (failure === 'duration')
+      m.balance = { ...m.balance, operatorDisableDurationMs: 0 };
+    const before = structuredClone(m);
+    expect(
+      useAbility(m, 's', { kind: 'place-trap', position: { x: 4, y: 2 } }, 0),
+    ).toEqual({ error: 'ACTION_REJECTED' });
+    expect(m).toEqual(before);
+    // An existing alternative clear path remains legal, even without Operator.
+    for (let x = 2; x <= 6; x++) m.map.tiles[3]![x] = 'floor';
+    expect(
+      useAbility(m, 's', { kind: 'place-trap', position: { x: 4, y: 2 } }, 0),
+    ).toEqual({});
+  }
+});
+
 test('role and lockdown checks precede targets; Saboteur active during lockdown and deadline precedes all abilities', () => {
   for (const action of [
     { kind: 'disable', direction: 'N', scanToken: 'unknown' },

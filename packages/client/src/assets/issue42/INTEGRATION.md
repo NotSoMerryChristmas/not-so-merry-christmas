@@ -22,14 +22,16 @@ facing. Direction for keyboard/other input outside this adapter cannot be recove
 from the coordinate-free Thief projection; it stays at the last available facing.
 No direction is inferred from hidden state, terrain changes or global coordinates.
 
-Only wall-panel and floor-metal-1 are used for surfaces, identically for all roles.
-Floor-metal-2 and all decor overlays remain unused until separately reviewed
-landmark work. No pipes, old vent wall, tree or viewport-relative wreaths are used.
-Future decor must use wall-panel underneath, not an alternative wall base.
+Floor-metal-1 remains unchanged. #73 now uses the supplied six wall autotiles
+for authorized full maps; Thief retains wall-panel to avoid exposing hidden
+adjacency. Horizontal autotile pixels equal wall-panel. Seven static overlays
+use server projections; see [wall integration](../issue73/walls/INTEGRATION.md).
+Each overlay fills one logical tile. The bottom boundary stays plain.
+Floor-metal-2, pipes, the old vent wall and trees remain unused.
 
 Gates use open/locked textures for Saboteur and neutral for Navigator. The supplied
 neutral and open PNGs have identical checksums; this is preserved. Thief still sees
-only blocked/walkable terrain. Trap/occupied overlays are Saboteur-only. Gift art
+blocked/walkable terrain with optional visible wall motifs. Trap/occupied overlays are Saboteur-only. Gift art
 is static and is drawn only in authorized full-map views. All artwork stays within
 its tile, without extra light, sparkle or exploration effects.
 

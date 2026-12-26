@@ -6,7 +6,8 @@ are post-hackathon possibilities, not release requirements or blockers.
 
 ## Approved target
 
-- Room creation/code joining, random roles and a valid random Thief spawn.
+- Room creation/code joining, random roles and a valid random Thief spawn at
+  least 35 static BFS moves from gift; 20 authored-map candidates qualify.
 - One shared server-private maze, top-down presentation, uniform square grid and
   single-tile-wide corridors. Thief, traps, doors and gift fit one tile each.
 - Immediate local 3x3 Thief visibility and cardinal movement.
@@ -15,10 +16,11 @@ are post-hackathon possibilities, not release requirements or blockers.
 - Operator eight-direction trap/locked-door scanner, selected-direction trap
   disable for 5s and door unlock, sharing a 10s cooldown; no map or absolute positions.
 - Saboteur live map/Thief/traps/doors, place/remove trap and lock-door controls.
-  Approved initial playtesting values are 6 initial / 10 maximum traps, subject
+  Approved initial playtesting values are 10 initial / 15 maximum traps, subject
   to balancing; placement cooldown 10s, permanent door locks until Operator unlock,
   15s lock cooldown and 5s relock protection after unlock.
-- Safe routes, non-stacking 10s heist lockdown, continuing timer, fresh recovery,
+- Operator-solvable routes (initially trap-free), non-stacking 10s heist lockdown,
+  continuing 5-minute timer, fresh recovery,
   immediate gift victory and timeout defeat; no extraction.
 - Cohesive factory pixel art, English UI, accessible controls and readable tiles
   following [Visual Design](VISUAL_DESIGN.md).
@@ -27,7 +29,7 @@ are post-hackathon possibilities, not release requirements or blockers.
 
 Approved targets are not claims of completion. Server room/match mechanics,
 movement/projections, abilities, lockdown and results exist. Server/shared
-implements 6 initial / 10 maximum traps, scan-token-bound single-target Operator
+implements 10 initial / 15 maximum traps, scan-token-bound single-target Operator
 disable/unlock and trap removal. Live React/Phaser integration includes top-down
 rendering, Navigator local planning, distinct trap/door radar selections, expiry
 feedback, fit/zoom maps, keyboard trap placement and lifecycle focus handling.

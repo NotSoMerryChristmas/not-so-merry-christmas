@@ -41,7 +41,7 @@ const locked: MatchState = {
 
 const saboteurView: SaboteurView = {
   kind: 'saboteur',
-  maxTraps: 10,
+  maxTraps: 15,
   map: {
     width: 3,
     height: 1,

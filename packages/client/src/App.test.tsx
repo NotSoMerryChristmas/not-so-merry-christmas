@@ -4,6 +4,7 @@ import type { LobbyState, MatchState } from '@nsmc/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { App } from './App.js';
+import { fixture } from './dev/maze.js';
 import type { CreatePhaserAdapter } from './game/MapView.js';
 import { createMockRoomClient } from './room/mockClient.js';
 import {
@@ -39,7 +40,7 @@ test('main menu offers choices first, with no exposed form', () => {
   expect(html).toContain('>How to play<');
   expect(html).not.toContain('<input');
   expect(html).toContain('The Christmas Heist');
-  expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 7 MINUTES');
+  expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 5 MINUTES');
   expect(html).toMatch(/class="menu-artwork" aria-hidden="true"/);
   expect(html).toContain('class="menu-controls menu-controls-choice"');
   expect(html).toContain('class="menu-heading"');
@@ -107,7 +108,9 @@ test('how to play explains the four roles and the win conditions', () => {
   const html = menuHtml('help');
   for (const role of ['Thief', 'Navigator', 'Operator', 'Saboteur'])
     expect(html).toContain(role);
-  expect(html).toContain('7-minute timer');
+  expect(html).toContain('5-minute timer');
+  expect(html).toContain('10 traps');
+  expect(html).toContain('maximum 15 installed');
 });
 
 test('lobby marks host and self, and renders names as text', () => {
@@ -275,7 +278,7 @@ test('saboteur lists doors with lock state', () => {
     role: 'saboteur',
     view: {
       kind: 'saboteur',
-      maxTraps: 10,
+      maxTraps: 15,
       map: {
         width: 3,
         height: 1,
@@ -290,7 +293,7 @@ test('saboteur lists doors with lock state', () => {
       doorLockCooldownMs: 0,
     },
   });
-  expect(html).toContain('Traps: 1 / 10.');
+  expect(html).toContain('Traps: 1 / 15.');
   expect(html).toContain('Door at (1, 0) - locked');
   expect(html).toContain('Trap at (2, 0)');
   expect(html).toContain('aria-label="Remove trap at (2, 0)"');
@@ -465,7 +468,7 @@ test('result artwork switches to a single-column stack at mobile widths', () => 
 });
 
 test('clock and readiness texts round up', () => {
-  expect(formatClock(420_000)).toBe('7:00');
+  expect(formatClock(300_000)).toBe('5:00');
   expect(formatClock(59_001)).toBe('1:00');
   expect(formatClock(0)).toBe('0:00');
   expect(readiness(0, 'Ready')).toBe('Ready');
@@ -495,4 +498,47 @@ test('door radar is a separate labelled target category and selected action is U
   expect(html).toContain('aria-label="North-east: locked door"');
   expect(html).toContain('Door NE');
   expect(html).toMatch(/aria-disabled="false"[^>]*>Unlock door/);
+});
+
+test.each(['navigator', 'saboteur'] as const)(
+  '%s groups map and accessible controls for responsive desktop layout',
+  (role) => {
+    const view = fixture(role, false)!;
+    const state = {
+      matchId: 'layout',
+      phase: 'playing',
+      remainingMs: 300000,
+      role,
+      view,
+    } as MatchState;
+    const html = matchHtml(state, null, () => {
+      throw Error('static render');
+    });
+    expect(html).toContain('class="match match-full-map"');
+    expect(html).toContain('class="match-map-pane"');
+    expect(html).toContain('class="match-control-pane" role="region"');
+    expect(html.indexOf('match-map-pane')).toBeLessThan(
+      html.indexOf('match-control-pane'),
+    );
+    expect(html).toContain('Zoom in');
+  },
+);
+
+test('locked Navigator retains no map, timer or controls in the desktop workspace', () => {
+  const html = matchHtml(
+    {
+      matchId: 'locked',
+      phase: 'playing',
+      role: 'navigator',
+      view: { kind: 'locked' },
+    },
+    null,
+    () => {
+      throw Error('static render');
+    },
+  );
+  expect(html).not.toContain('Time left');
+  expect(html).not.toContain('Planning tools');
+  expect(html).not.toContain('Zoom in');
+  expect(html).toContain('hidden=""');
 });

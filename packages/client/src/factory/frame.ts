@@ -7,6 +7,7 @@ import {
   type Facing,
 } from './art.js';
 import type { Textures } from './textures.js';
+import { wall, wallShape } from './walls.js';
 
 export function dimensions(view: RenderView) {
   const { width, height } =
@@ -62,9 +63,12 @@ export function paint(
     );
   }
   if (view.kind === 'thief') {
-    for (const { dx, dy, terrain } of view.cells) {
+    // A blocked local cell can also be a locked door or map edge. Never infer
+    // true wall connections or read neighbours beyond this authorized view.
+    for (const { dx, dy, terrain, decor } of view.cells) {
       at(dx + 1, dy + 1);
       drawTile(c, textures, terrain === 'blocked' ? 'wall' : 'floor');
+      if (terrain === 'blocked' && decor) drawTile(c, textures, decor);
     }
     at(1, 1);
     thief(c, textures, step, facing);
@@ -74,9 +78,21 @@ export function paint(
   tiles.forEach((row, y) =>
     row.forEach((tile, x) => {
       at(x, y);
-      drawTile(c, textures, tile === 'wall' ? 'wall' : 'floor');
+      if (tile === 'wall') wall(c, textures, tiles, x, y);
+      else drawTile(c, textures, 'floor');
     }),
   );
+  for (const { x, y, decor } of view.map.decorations ?? []) {
+    if (
+      y >= tiles.length - 1 ||
+      tiles[y]?.[x] !== 'wall' ||
+      wallShape(tiles, x, y).texture !== 'wallHorizontal' ||
+      !['floor', 'door'].includes(tiles[y + 1]?.[x] ?? '')
+    )
+      continue;
+    at(x, y);
+    drawTile(c, textures, decor);
+  }
   for (const { id, x, y } of doors) {
     at(x, y);
     const locked =

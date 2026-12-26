@@ -1,9 +1,37 @@
 /** Generic artwork only: no world layout, landmark IDs or gameplay metadata. */
 export const sources = {
+  wallHorizontal: new URL(
+    '../assets/issue73/walls/wall-horizontal-64.png',
+    import.meta.url,
+  ).href,
+  wallVertical: new URL(
+    '../assets/issue73/walls/wall-vertical-64.png',
+    import.meta.url,
+  ).href,
+  wallCorner: new URL(
+    '../assets/issue73/walls/wall-corner-64.png',
+    import.meta.url,
+  ).href,
+  wallT: new URL('../assets/issue73/walls/wall-t-64.png', import.meta.url).href,
+  wallCross: new URL(
+    '../assets/issue73/walls/wall-cross-64.png',
+    import.meta.url,
+  ).href,
+  wallEnd: new URL('../assets/issue73/walls/wall-end-64.png', import.meta.url)
+    .href,
   thief: new URL(
     '../assets/issue42/thief/thief-bidirectional-64.png',
     import.meta.url,
   ).href,
+  bell: new URL('../assets/issue42/decor/bell-64.png', import.meta.url).href,
+  candy: new URL('../assets/issue42/decor/candy-64.png', import.meta.url).href,
+  control: new URL('../assets/issue42/decor/control-64.png', import.meta.url)
+    .href,
+  lamp: new URL('../assets/issue42/decor/lamp-64.png', import.meta.url).href,
+  sign: new URL('../assets/issue42/decor/sign-64.png', import.meta.url).href,
+  vent: new URL('../assets/issue42/decor/vent-64.png', import.meta.url).href,
+  wreath: new URL('../assets/issue42/decor/wreath-64.png', import.meta.url)
+    .href,
   wall: new URL(
     '../assets/issue42/environment/wall-panel-64.png',
     import.meta.url,

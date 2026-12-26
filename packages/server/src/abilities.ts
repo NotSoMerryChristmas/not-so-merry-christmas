@@ -11,12 +11,26 @@ export type Ability =
   | { kind: 'place-trap'; position: Position }
   | { kind: 'lock-door'; doorId: string };
 const key = ({ x, y }: Position) => `${x},${y}`;
-/** Conservative safety check: every installed trap and permanently locked door blocks routing. */
-function safeRoute(match: CanonicalMatch, extra: Position): boolean {
-  const blocked = new Set(match.traps.map(key));
-  for (const door of match.map.doors)
-    if (match.lockedDoors.has(door.id)) blocked.add(key(door));
-  blocked.add(key(extra));
+/** Reachability with cooperative Operator actions, not a deadline/win guarantee. */
+function safeRoute(
+  match: CanonicalMatch,
+  extra: Position,
+  kind: 'trap' | 'door',
+): boolean {
+  const canUnlock =
+    [...match.roles.values()].includes('operator') &&
+    match.balance.operatorRangeTiles >= 1;
+  // Each cardinal obstacle can be scanned from its adjacent approach tile.
+  // Wait for movement/shared ability cooldown before disabling, then enter
+  // during the positive disable window. Reactivation under a waiting Thief
+  // does not trigger a trap; consecutive obstacles can be cleared in turn.
+  const canDisable = canUnlock && match.balance.operatorDisableDurationMs > 0;
+  const blocked = new Set<string>();
+  if (!canDisable) for (const trap of match.traps) blocked.add(key(trap));
+  if (!canUnlock)
+    for (const door of match.map.doors)
+      if (match.lockedDoors.has(door.id)) blocked.add(key(door));
+  if (!(kind === 'trap' ? canDisable : canUnlock)) blocked.add(key(extra));
   return reachablePaths(match.map, match.thief, blocked).has(
     key(match.map.gift),
   );
@@ -114,7 +128,7 @@ export function useAbility(
       key(p) === key(match.map.gift) ||
       match.traps.some((t) => key(t) === key(p)) ||
       match.traps.length >= match.balance.maxTraps ||
-      !safeRoute(match, p)
+      !safeRoute(match, p, 'trap')
     )
       return { error: 'ACTION_REJECTED' };
     match.traps.push({ id: randomUUID(), x: p.x, y: p.y });
@@ -127,7 +141,7 @@ export function useAbility(
     match.lockedDoors.has(door.id) ||
     (match.doorUnlockProtectedUntil.get(door.id) ?? 0) > now ||
     key(door) === key(match.thief) ||
-    !safeRoute(match, door)
+    !safeRoute(match, door, 'door')
   )
     return { error: 'ACTION_REJECTED' };
   match.lockedDoors.set(door.id, randomUUID());

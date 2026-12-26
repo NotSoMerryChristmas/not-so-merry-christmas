@@ -115,6 +115,7 @@ export function Match(props: Props) {
     setAdapterVersion((version) => version + 1);
   };
   const [zoomed, setZoomed] = useState(false);
+  const fullMapRole = match.role === 'navigator' || match.role === 'saboteur';
   const fullMap =
     active?.view.kind === 'navigator' || active?.view.kind === 'saboteur'
       ? active.view.map
@@ -136,7 +137,10 @@ export function Match(props: Props) {
   }, [locked]);
 
   return (
-    <section aria-labelledby="match-title" className="match">
+    <section
+      aria-labelledby="match-title"
+      className={fullMapRole ? 'match match-full-map' : 'match'}
+    >
       <h2 id="match-title" ref={heading} tabIndex={-1}>
         You are the {ROLE_NAMES[match.role]}
       </h2>
@@ -154,72 +158,85 @@ export function Match(props: Props) {
         {props.actionError && <p className="error">{props.actionError}</p>}
       </div>
 
-      {fullMap && props.createAdapter && (
-        <div className="map-bar">
+      <div className={fullMapRole ? 'match-workspace' : 'match-flow'}>
+        <div className={fullMapRole ? 'match-map-pane' : 'match-flow'}>
+          {fullMap && props.createAdapter && (
+            <div className="map-bar">
+              <button
+                type="button"
+                className="secondary small"
+                aria-pressed={zoomed}
+                onClick={() => setZoomed(!zoomed)}
+              >
+                {zoomed ? 'Fit map' : 'Zoom in'}
+              </button>
+            </div>
+          )}
+          {match.role !== 'operator' && (
+            <MapView
+              source={props.mapSource}
+              callbacks={callbacks}
+              createAdapter={props.createAdapter}
+              label={`${ROLE_NAMES[match.role]} map`}
+              local={match.role === 'thief'}
+              hidden={!active}
+              zoomed={zoomed && fullMap !== null}
+              {...(fullMap ? { columns: fullMap.width } : {})}
+              interactive={match.role === 'navigator'}
+              {...(match.role === 'navigator'
+                ? { descriptionId: 'navigator-map-help' }
+                : {})}
+              onAdapter={onAdapter}
+            />
+          )}
+        </div>
+        <div
+          className={fullMapRole ? 'match-control-pane' : 'match-flow'}
+          role={fullMapRole ? 'region' : undefined}
+          aria-label={
+            fullMapRole ? `${ROLE_NAMES[match.role]} controls` : undefined
+          }
+          tabIndex={fullMapRole ? 0 : undefined}
+        >
+          {active?.view.kind === 'navigator' && (
+            // A new adapter starts with no tool, so the buttons start over too.
+            <NavigatorTools
+              key={adapterVersion}
+              adapter={adapter}
+              available={props.createAdapter !== undefined}
+            />
+          )}
+          {active?.view.kind === 'thief' && (
+            <ThiefControls view={active.view} onMove={props.onMove} />
+          )}
+          {active?.view.kind === 'operator' && (
+            <Scanner
+              view={active.view}
+              selection={props.selection}
+              now={(props.now ?? Date.now)()}
+              onSelect={props.onSelect}
+              onDisable={props.onDisable}
+            />
+          )}
+          {active?.view.kind === 'saboteur' && (
+            <SaboteurPanel
+              view={active.view}
+              onLockDoor={props.onLockDoor}
+              onPlaceTrap={props.onPlaceTrap}
+              onRemoveTrap={props.onRemoveTrap}
+            />
+          )}
+
           <button
             type="button"
-            className="secondary small"
-            aria-pressed={zoomed}
-            onClick={() => setZoomed(!zoomed)}
+            className="secondary"
+            aria-disabled={props.leaving}
+            onClick={props.onLeave}
           >
-            {zoomed ? 'Fit map' : 'Zoom in'}
+            {props.leaving ? 'Leaving…' : 'Leave match (ends it for everyone)'}
           </button>
         </div>
-      )}
-      {match.role !== 'operator' && (
-        <MapView
-          source={props.mapSource}
-          callbacks={callbacks}
-          createAdapter={props.createAdapter}
-          label={`${ROLE_NAMES[match.role]} map`}
-          local={match.role === 'thief'}
-          hidden={!active}
-          zoomed={zoomed && fullMap !== null}
-          {...(fullMap ? { columns: fullMap.width } : {})}
-          interactive={match.role === 'navigator'}
-          {...(match.role === 'navigator'
-            ? { descriptionId: 'navigator-map-help' }
-            : {})}
-          onAdapter={onAdapter}
-        />
-      )}
-      {active?.view.kind === 'navigator' && (
-        // A new adapter starts with no tool, so the buttons start over too.
-        <NavigatorTools
-          key={adapterVersion}
-          adapter={adapter}
-          available={props.createAdapter !== undefined}
-        />
-      )}
-      {active?.view.kind === 'thief' && (
-        <ThiefControls view={active.view} onMove={props.onMove} />
-      )}
-      {active?.view.kind === 'operator' && (
-        <Scanner
-          view={active.view}
-          selection={props.selection}
-          now={(props.now ?? Date.now)()}
-          onSelect={props.onSelect}
-          onDisable={props.onDisable}
-        />
-      )}
-      {active?.view.kind === 'saboteur' && (
-        <SaboteurPanel
-          view={active.view}
-          onLockDoor={props.onLockDoor}
-          onPlaceTrap={props.onPlaceTrap}
-          onRemoveTrap={props.onRemoveTrap}
-        />
-      )}
-
-      <button
-        type="button"
-        className="secondary"
-        aria-disabled={props.leaving}
-        onClick={props.onLeave}
-      >
-        {props.leaving ? 'Leaving…' : 'Leave match (ends it for everyone)'}
-      </button>
+      </div>
     </section>
   );
 }

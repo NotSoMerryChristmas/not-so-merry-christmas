@@ -1,0 +1,48 @@
+{
+  "source": "User-supplied Downloads/factory-wall-tiles.zip",
+  "logicalTileSize": 32,
+  "assets": [
+    {
+      "path": "wall-corner-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "3c5029b6d762611c08a40187653abdf7aad818ea024c446539289228f0bcaafc"
+    },
+    {
+      "path": "wall-cross-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "405ce633c8e6a570db4e256236a621ab68aa4830445deeb2281a61368b6f2b3d"
+    },
+    {
+      "path": "wall-end-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "63f870ed4fe7172171bcdcd1960264ee661c4aa2dad2d2f4f4053b1b0670a13e"
+    },
+    {
+      "path": "wall-horizontal-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "5c0cc9b479acf59364ff4174194b9bb6380145b668136189fb7f67bef45cb3f6"
+    },
+    {
+      "path": "wall-t-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "8b8bec0f670fdea4daff58a561c96735c4724d8acb3238e50c92a528598d89f7"
+    },
+    {
+      "path": "wall-vertical-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGB",
+      "sha256": "a0d16d11e0a24be65c20a44273ee3946caa84eaa44dc74e3d73e118fb1eb9f85"
+    }
+  ]
+}

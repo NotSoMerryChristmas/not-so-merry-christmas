@@ -682,3 +682,71 @@ body:has(main.menu-screen) .audio-settings {
     display: none;
   }
 }
+
+/* Preserve the existing single-column flow outside full-map desktop roles. */
+.match-workspace,
+.match-map-pane,
+.match-control-pane,
+.match-flow {
+  display: contents;
+}
+body:has(main.role-map-screen) {
+  align-content: start;
+}
+@media (min-width: 1000px) {
+  body:has(main.role-map-screen) {
+    display: block;
+    padding: 1rem;
+  }
+  main.role-map-screen {
+    width: min(100%, 100rem);
+    height: calc(100dvh - 2rem);
+    padding: 1rem;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .match-full-map {
+    min-height: 0;
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .match-full-map .match-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    gap: 1rem;
+    min-height: 0;
+  }
+  .match-full-map .match-map-pane {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+    gap: 0.5rem;
+  }
+  .match-full-map .map {
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .match-full-map .map:not(.map-zoomed) canvas {
+    width: min(100cqw, 100cqh) !important;
+    max-height: 100%;
+    max-width: 100%;
+  }
+  .match-full-map .map:not(.map-zoomed) {
+    container-type: size;
+  }
+  .match-full-map .map-zoomed {
+    overflow: auto;
+  }
+  .match-full-map .match-control-pane {
+    display: block;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 0.25rem 0.5rem 0.5rem;
+  }
+  .match-full-map .match-control-pane > button {
+    margin-top: 0.75rem;
+  }
+}

@@ -17,15 +17,15 @@ Roles are assigned randomly when the host starts a room with exactly four player
 Use external voice communication: there is no in-game chat, account system or
 reconnect recovery.
 
-| Role          | Authorized information                                                                               | Current controls and remaining work                                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Thief**     | Immediate 3×3 local blocked/walkable tiles; no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
-| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states      | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
-| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances  | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
-| **Saboteur**  | Full maze, live Thief position, traps and door states                                                | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
+| Role          | Authorized information                                                                                | Current controls and remaining work                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Thief**     | Immediate 3×3 terrain and local wall motifs, no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
+| **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states       | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
+| **Operator**  | Eight-direction nearby active-trap scanner; no global map, absolute position, trap IDs or distances   | Choose a detected direction, then Disable trap within the shown estimate (5 s from that scan). An expired or unavailable selection must be chosen again        |
+| **Saboteur**  | Full maze, live Thief position, traps and door states                                                 | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
-Saboteur wins if the initial **7-minute** timer expires first. There is no
+Saboteur wins if the initial **5-minute** timer expires first. There is no
 extraction phase. An active trap is consumed on entry and causes a **10-second
 team-wide lockdown**: heist controls and information disappear while the timer
 continues; Saboteur stays active. Disconnecting or leaving during play cancels
@@ -35,9 +35,9 @@ Directional door unlock is connected through the client transport/store and
 separate labelled radar targets; final human/UI integration verification is pending. Existing lock displays use permanent lock state.
 
 Server ability defaults are 5-second selected-trap disable / 10-second Operator
-cooldown, 6 initial / 10 maximum installed traps, 10-second placement cooldown,
-and permanent door lock / 15-second lock cooldown, with 5-second protection after Operator unlock. Placement and locks preserve a
-safe route. These balancing values remain subject to playtesting; the confirmed
+cooldown, 10 initial / 15 maximum installed traps, 10-second placement cooldown,
+and permanent door lock / 15-second lock cooldown, with 5-second protection after Operator unlock. Placement and locks preserve an Operator-solvable
+route, allowing obstacles on the last clear path. These balancing values remain subject to playtesting; the confirmed
 lockdown rule is unchanged. See [GDD](docs/GDD.md) and
 [Contracts](docs/CONTRACTS.md) for exact rules and the target/current distinction.
 
@@ -127,7 +127,7 @@ programmatic pixel processing/drawing in ChatGPT for this project. See the
 [checksum manifest](packages/client/src/assets/issue42/manifest.json). No external
 asset sources are claimed; this does not establish legal clearance or an
 originality guarantee. Character resemblance still needs review before public
-distribution. Cross-role environmental landmark consistency remains deferred.
+distribution. See [wall decorations and visibility](docs/ISSUE_73_DECOR_REVIEW.md).
 
 The prepared [audio pack](assets/audio/README.md) records original composition,
 arrangement and synthesis/effects authored by OpenAI Codex in `assets/audio/render.ts`,

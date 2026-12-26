@@ -92,7 +92,7 @@ See README.md for actual existing development and verification commands.
 ## Technical decisions remaining (TBD)
 
 - Integrate React/Phaser consumers with the exact [Contracts](CONTRACTS.md#approved-migration-contract) implemented in #35 following #34. Shared types, server behavior, validators and tests move together; future cross-component changes still require affected-owner review.
-- Playtest the implemented 6/10 trap defaults and stale-selection cooldown consumption; preserve initializer/route invariants when balancing.
+- Playtest the implemented 10/15 trap defaults and stale-selection cooldown consumption; preserve initializer/route invariants when balancing.
 - Integrate the top-down square-tile renderer with live authorized views, retaining zero-based x-right/y-down coordinates and server map authority.
 - Client store/component organization within the reviewed React/Phaser adapter boundary.
 - Hosting, deployment, persistence needs, and future application-specific CI checks.

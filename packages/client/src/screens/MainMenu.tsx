@@ -1,4 +1,4 @@
-import { FOUR_PLAYER_RULES } from '@nsmc/shared';
+import { DEFAULT_BALANCE, FOUR_PLAYER_RULES } from '@nsmc/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Pending } from '../room/store.js';
 
@@ -148,11 +148,15 @@ export function MainMenu(props: Props) {
             </li>
             <li>
               The <strong>Saboteur</strong> places and removes traps and locks
-              doors.
+              doors. The match starts with {DEFAULT_BALANCE.initialTrapCount}{' '}
+              traps, leaving{' '}
+              {DEFAULT_BALANCE.maxTraps - DEFAULT_BALANCE.initialTrapCount}{' '}
+              additional slots (maximum {DEFAULT_BALANCE.maxTraps} installed,
+              including disabled traps).
             </li>
             <li>
               A triggered trap locks the heist team for 10 seconds. The heist
-              team wins at the gift; the Saboteur wins when the 7-minute timer
+              team wins at the gift; the Saboteur wins when the 5-minute timer
               runs out.
             </li>
             <li>There is no in-game chat: talk over voice.</li>
@@ -197,7 +201,7 @@ export function MainMenu(props: Props) {
         <p className="tagline">Steal the gift. Ruin Christmas.</p>
       </header>
       <p className="visually-hidden">
-        The Christmas Heist. 4 PLAYERS &middot; 3 VS 1 &middot; 7 MINUTES.
+        The Christmas Heist. 4 PLAYERS &middot; 3 VS 1 &middot; 5 MINUTES.
       </p>
       <div
         className={`menu-controls ${

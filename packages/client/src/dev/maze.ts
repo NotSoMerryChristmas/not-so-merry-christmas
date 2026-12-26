@@ -17,6 +17,15 @@ const map: MapDto = {
       cell === '#' ? 'wall' : cell === 'D' ? 'door' : 'floor',
     ),
   ),
+  decorations: [
+    { x: 1, y: 0, decor: 'vent' },
+    { x: 2, y: 0, decor: 'candy' },
+    { x: 3, y: 0, decor: 'bell' },
+    { x: 5, y: 0, decor: 'control' },
+    { x: 6, y: 0, decor: 'lamp' },
+    { x: 7, y: 0, decor: 'wreath' },
+    { x: 3, y: 4, decor: 'sign' },
+  ],
   doors: [
     { id: 'press', x: 5, y: 3 },
     { id: 'chute', x: 1, y: 4 },
@@ -51,14 +60,20 @@ export function fixture(role: Example, alternate: boolean): RenderView | null {
       return null;
     case 'thief': {
       const cells: LocalCell[] = [];
-      const local = alternate ? ['###', '...', '.#.'] : ['###', '#..', '#.#'];
+      const x = alternate ? 3 : 2;
       for (const dy of [-1, 0, 1] as const)
-        for (const dx of [-1, 0, 1] as const)
+        for (const dx of [-1, 0, 1] as const) {
+          const decor = map.decorations?.find(
+            (p) => p.x === x + dx && p.y === 1 + dy,
+          )?.decor;
           cells.push({
             dx,
             dy,
-            terrain: local[dy + 1][dx + 1] === '#' ? 'blocked' : 'walkable',
+            ...(decor ? { decor } : {}),
+            terrain:
+              map.tiles[1 + dy][x + dx] === 'wall' ? 'blocked' : 'walkable',
           });
+        }
       return { kind: 'thief', cells, moveCooldownMs: alternate ? 950 : 0 };
     }
     case 'navigator':
@@ -66,7 +81,7 @@ export function fixture(role: Example, alternate: boolean): RenderView | null {
     case 'saboteur':
       return {
         kind: 'saboteur',
-        maxTraps: 10,
+        maxTraps: 15,
         map,
         gift,
         thiefPosition: { x: alternate ? 2 : 1, y: 1 },

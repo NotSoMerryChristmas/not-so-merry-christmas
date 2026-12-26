@@ -39,11 +39,12 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
   relockProtectedRemainingMs:nonnegative integer, sent only to Saboteur.
   DEFAULT_BALANCE.doorRelockProtectionMs replaces doorLockDurationMs (5000).
   No Infinity or fabricated duration appears on the wire.
-- Navigator map/doors stay static; Thief still gets only local blocked/walkable
-  cells. Locked heist projections contain no scanner/token/timer/world data.
+- Navigator map/doors stay static; Thief gets local blocked/walkable
+  cells with optional visible wall decor (#73). Locked heist projections contain no scanner/token/timer/world data.
   Deadline/role/lockdown checks precede target lookup, and timeout/result ordering
-  is unchanged. All installed traps and every permanent lock block safe-route
-  validation; an unlock only removes an obstacle. No automatic opening timer.
+  is unchanged. Live safe-route validation allows sequential Operator-solvable
+  obstacles on the last route (see Map, coordinates, spawning and initial traps below); an unlock only
+  removes an obstacle. No automatic opening timer.
 - Existing renderer, Saboteur lock state/button and audio lock-confirmation
   consumers use boolean lock state. Operator client transport/store now dispatch unlock, and the radar separates trap
   and locked-door targets. Selection retains kind, original scanToken, receivedAt
@@ -57,7 +58,7 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
 | Area            | Implemented baseline retained here                                | Approved target / follow-up                                                          |
 | --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | Token-bound trap/door selection and expiry UI connected; human verification pending  |
-| Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                     |
+| Trap counts     | 10 initial / 15 maximum defaults                                  | Initial playtesting values, subject to balancing                                     |
 | Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Map and labelled removal controls connected; human verification pending              |
 | Navigator tools | Client-only guess and path overlays in the preview                | Live local Guess/Path/Clear tools connected; human verification pending              |
 | Presentation    | Live top-down square grid, fit/zoom presentation                  | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change |
@@ -141,7 +142,7 @@ MapDto/TrapDto fields, readonly arrays and role/view discrimination remain exact
 | ClientToServerEvents | Replace operator:disable request type; add saboteur:remove-trap(request: RemoveTrapRequest, ack: Acknowledge) |
 | PhaserCallbacks      | Add onRemoveTrap(trapId: TrapId): void; only Saboteur UI supplies IDs already in its authorized TrapDto list  |
 | PhaserAdapter        | Add the client-only Navigator methods below; no wire event or Navigator DTO field                             |
-| Gameplay defaults    | initialTrapCount 6, maxTraps 10; initial playtesting values subject to balancing                              |
+| Gameplay defaults    | initialTrapCount 10, maxTraps 15; initial playtesting values subject to balancing                             |
 | Protocol constants   | operatorScanTtlMs 5000; operatorScanCacheLimit 51, under FOUR_PLAYER_RULES                                    |
 
 No new ACK/error fields or server event names. Operator receives no trap IDs,
@@ -247,8 +248,8 @@ installed; initial traps carry no separate ownership or inventory rules.
 
 Removal only eliminates a routing obstacle and cannot invalidate an existing
 safe route; do not introduce an additional route-based rejection for removal.
-Placement/door locking must continue treating every installed trap (disabled
-included) and locked door as blocked for the safety check. Door defaults
+Placement/door locking must preserve Operator-solvable reachability as defined
+in Map, coordinates, spawning and initial traps. Door defaults
 are permanent locks, 5000 ms relock protection / 15000 ms lock cooldown, placement cooldown remains 10000 ms.
 Rejected removal changes neither canonical traps nor gameplay cooldowns.
 
@@ -281,10 +282,9 @@ finish/unmount invoke the same clearing boundary. Methods have no effect outside
 an active Navigator view or after destruction; destroy remains idempotent.
 
 Preserve the authored map and x-right/y-down coordinates. Navigator and Saboteur
-use identical geometry, with Navigator doors static. Thief keeps its exact nine
-dx/dy/terrain cells and cooldown: no new cosmetic DTO fields, seeds, tile IDs or
-coordinate hashes. Use generic local decoration derived only from that authorized
-view, with simple edge fallbacks rather than hidden neighbor/global lookups.
+use identical geometry, with Navigator doors static. Thief keeps nine relative cells and a cooldown. See the #73 exception below
+for the only allowed cosmetic field. Never derive decorations from viewport
+offsets, movement history, seeds, tile IDs or coordinate hashes.
 
 ### Implementation, acceptance and rollout gate
 
@@ -328,7 +328,7 @@ Required implementation acceptance evidence:
   identical success/cooldown output; unknown/expired scans reject without cooldown.
 - Removal of initial/active/disabled/occupied-cell traps, repeated/unknown IDs,
   slot accounting, no placement cooldown refund and preserved route checks.
-- Actual initialization with 6 traps / capacity 10, malformed maps/configuration,
+- Actual initialization with 10 traps / capacity 15, malformed maps/configuration,
   distinct initial traps, protected 3x3 and trap-free reserved route. Verify the
   real initializer rather than only independently counting candidate pools.
 - Exact active/locked role allowlists including scanToken/maxTraps deltas,
@@ -511,37 +511,65 @@ before a map can start. No map geometry/seed/hash is exported in public defaults
 
 Initial placement must be finite and valid, with no unbounded random retry:
 
-1. For each floor other than gift, find a shortest route to gift with doors open
+1. Compute static BFS shortest-path distances to gift with doors open; traps and
+   live door locks never increase this distance. Consider only floor spawn cells
+   other than gift at least minSpawnDistanceMoves (default 35) edges away.
+   For each qualifying floor, find a shortest route to gift with doors open
    (cardinal search, ties north/east/south/west). Discard unreachable candidates.
 2. Reserve that route plus the spawn's complete 3x3 neighborhood from initial
    trap placement. Eligible trap cells are reachable floor cells outside those
    reservations, not gift/doors. A spawn is valid only if this pool has at least
    initialTrapCount distinct cells.
 3. Choose uniformly among valid spawns; choose initialTrapCount distinct cells
-   without replacement from its pool. Default is six traps, active immediately.
+   without replacement from its pool. Default is ten traps, active immediately.
    No role sees the candidate pool, reserved route, random seed, or spawn except
    the Saboteur's permitted current position.
-4. If no valid spawn exists or configuration/map validation fails, do not start or
+4. If no valid spawn exists or configuration/map validation fails, never lower
+   minSpawnDistanceMoves or change the map as a fallback. Do not start or
    partially assign roles; report generic INTERNAL_ERROR. Test malformed maps
    and insufficient pools in future mechanics work.
 
 Live trap placement uses an empty floor tile, not gift, door, occupied Thief tile,
 or existing trap. Disabled traps still occupy slots; consumed traps do not.
 At most maxTraps are installed. Initial ability cooldowns are zero.
-Placement and door lock must preserve a path from current Thief to gift with all
-installed traps (including disabled traps) and locked doors treated as blocked
-for this safety check. Initial reservation guarantees this invariant at start.
-Door locks on an already-locked or Thief-occupied door are rejected.
-This conservative MVP safety rule prevents unavoidable penalty cycles; it does
-not make traps impassable for movement. Trap and door details fail generically.
+Placement and door lock must preserve an Operator-solvable cardinal path from
+current Thief to gift, rather than an uninterrupted trap-free path. Initial
+placement remains stricter: its reserved trap-free route and spawn protection
+are unchanged. Live validation uses the server-private static geometry and the
+proposed obstacle together with existing installed traps and locked doors:
+
+- Walls always block. With an assigned Operator and scanner range >= 1 tile,
+  every locked door is unlockable from a reachable cardinal neighbor.
+- With that capability and a positive disable duration (default 5 seconds),
+  each trap can be disabled from its adjacent approach tile. Wait until movement
+  and the shared 10-second ability cooldown are ready before disabling, then
+  enter during the disable window. Disabled traps still occupy capacity.
+- A trap reactivating underneath a stationary Thief does not trigger: entry is
+  required. Thus the Thief may wait on that tile for the shared cooldown before
+  clearing the next trap/door. Unlock is permanent; occupied doors cannot relock.
+- Without the required Operator capability, the corresponding obstacles remain
+  blocked for route validation. A structurally disconnected gift remains invalid;
+  rejected placement/lock leaves state and gameplay cooldown unchanged.
+
+This is cooperative structural reachability, not a promise to win before the
+remaining deadline or against future Saboteur actions. Do not add a remaining-time
+placement cutoff. Lockdown temporarily suspends heist actions but does not make
+an otherwise solvable route permanently invalid. Actual actions still require
+fresh authorized scans and obey role, token, cooldown, duration, relock protection,
+lockdown and deadline checks; the route check changes none of those rules.
+Door locks on an already-locked or Thief-occupied door are rejected. No route,
+solver/capability metadata or reason is added to projections/ACKs. Trap and door
+details fail generically.
 
 ## Gameplay timing and projections
 
 DEFAULT_BALANCE in balance.ts centralizes public configurable provisional values:
-600,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
+300,000 ms match; 1,000 ms movement; Operator disable 5,000 ms / cooldown 10,000 ms
 / range 1 tile;
 trap placement cooldown 10,000 ms; door relock protection **5,000 ms / lock cooldown 15,000 ms**;
-initial/max traps 6/10. Server chooses effective values once at match start, checks
+initial/max traps 10/15 and minSpawnDistanceMoves 35. Disabled traps still count
+toward installed capacity; initially five additional slots are available. No
+player move budget is imposed. Server chooses effective values once at match start, checks
 positive safe integers and initial <= max, and never accepts overrides from a
 client. Tests may supply alternate server configuration. Confirmed lockdown is
 10,000 ms in FOUR_PLAYER_RULES, not a balancing knob. Other rule/protocol constants
@@ -584,11 +612,27 @@ No timer/cooldowns/retained world are transmitted to locked heist clients.
 | operator  | trapDirections, abilityCooldownMs, scanToken                                                  |
 | saboteur  | map, gift, thiefPosition, traps, doors, trapPlacementCooldownMs, doorLockCooldownMs, maxTraps |
 
-Thief cells contain exactly dx,dy in -1/0/1 and terrain blocked/walkable. Always
+Thief cells require dx,dy in -1/0/1 and terrain blocked/walkable. Always
 nine unique cells in row-major local order, center included; no wall occlusion.
 Walls, locked doors and outside map are blocked; other cells are walkable. No
 global position, door ID, map dimensions, traps, gift marker or exploration
 history. Replace cells each snapshot, never accumulate.
+
+For #73 the server owns the fixed wall decorations. Only Navigator and
+Saboteur receive the same static MapDto.decorations list of {x,y,decor}.
+An absent list means no overlays in older or synthetic views. The current
+server always includes the list on both maps. A Thief LocalCell may include
+only one additional field, decor, for a decorated wall in this snapshot. Placements are server-private and
+limited to straight horizontal W/E walls with a walkable south face, never
+Vertical/Corner/T/Cross/End pieces. Full-map autotiling uses static map tiles only;
+Thief keeps the neutral wall panel, without new neighbour/orientation fields.
+The value is bell, candy, control, lamp, sign, vent or wreath. Omit it on
+all other cells including locked doors, out-of-bounds cells and the entire
+bottom boundary row. Never include the list, global coordinates, a unique
+identifier or a placement rule in Thief data. Operator, locked views and
+terminal events receive no decorations. No action or ACK changes.
+Deploy the updated shared definitions, server and renderer together.
+See the [visibility review](ISSUE_73_DECOR_REVIEW.md).
 
 Navigator map is static (including door locations/IDs, not lock state). No traps
 or automatic Thief updates. Operator has no map or global position. Saboteur
@@ -649,7 +693,7 @@ endpoints, client query flags, bundled maps, or authoritative bots in matches.
 
 Required integration checks after implementation:
 
-- Seeded maps: every spawn valid, six distinct initial traps outside protected
+- Seeded maps: every spawn valid, ten distinct initial traps outside protected
   cells; invalid geometry/pools fail atomically; placements/locks preserve a route.
 - Strict payloads: extra actor/role/position keys, invalid IDs, cross-room actions,
   malformed targets, stale requests, cooldown/rate/lockdown bypass.

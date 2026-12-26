@@ -14,6 +14,7 @@ import {
   type Direction,
   type ErrorCode,
 } from '@nsmc/shared';
+import { wallDecorations } from './decor.js';
 import { MAZE_ROWS } from './maze.js';
 import { issueScan, type OperatorScan } from './operator-scans.js';
 
@@ -142,7 +143,12 @@ export function initializeMatch(
         floors.push({ x, y });
     }),
   );
+  // Static BFS counts cardinal edges, with doors open and no dynamic obstacles.
+  // This private distance filter never enters role projections.
+  const giftPaths = reachablePaths(map, map.gift);
   const candidates = floors.flatMap((spawn) => {
+    const distance = (giftPaths.get(key(spawn))?.length ?? 0) - 1;
+    if (distance < balance.minSpawnDistanceMoves) return [];
     const path = reachablePaths(map, spawn).get(key(map.gift));
     if (!path) return [];
     const reserved = new Set(path.map(key));
@@ -186,6 +192,11 @@ export function initializeMatch(
 }
 function publicMap(map: PrivateMap): MapDto {
   return {
+    decorations: wallDecorations(map.tiles).map(({ x, y, decor }) => ({
+      x,
+      y,
+      decor,
+    })),
     width: 21,
     height: 21,
     tiles: map.tiles.map((row) => [...row]),
@@ -238,17 +249,19 @@ function activeState(
   switch (role) {
     case 'thief': {
       const cells: LocalCell[] = [];
+      const decorations = wallDecorations(match.map.tiles);
       for (const dy of [-1, 0, 1] as const)
         for (const dx of [-1, 0, 1] as const) {
-          const tile =
-            match.map.tiles[match.thief.y + dy]?.[match.thief.x + dx];
+          const x = match.thief.x + dx;
+          const y = match.thief.y + dy;
+          const tile = match.map.tiles[y]?.[x];
+          const decor = decorations.find((p) => p.x === x && p.y === y)?.decor;
           cells.push({
             dx,
             dy,
+            ...(decor ? { decor } : {}),
             terrain:
-              tile &&
-              tile !== 'wall' &&
-              !isLockedDoor(match, match.thief.x + dx, match.thief.y + dy)
+              tile && tile !== 'wall' && !isLockedDoor(match, x, y)
                 ? 'walkable'
                 : 'blocked',
           });
