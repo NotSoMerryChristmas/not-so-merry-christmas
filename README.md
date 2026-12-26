@@ -25,7 +25,7 @@ reconnect recovery.
 | ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Thief**     | Immediate 3×3 terrain and local wall motifs, no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
 | **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states       | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
-| **Operator**  | Nearby trap and locked-door radar; no global map, absolute position or trap IDs   | Select a radar target and disable a trap or unlock a door within the 5-second scan window; both actions share a 10-second cooldown        |
+| **Operator**  | Nearby trap and locked-door radar; no global map, absolute position or trap IDs                       | Select a radar target and disable a trap or unlock a door within the 5-second scan window; both actions share a 10-second cooldown                             |
 | **Saboteur**  | Full maze, live Thief position, traps and door states                                                 | Click/tap an eligible floor to request a trap, an installed trap (or its Remove button) to request removal, or an open door/the door buttons to request a lock |
 
 The heist team wins immediately when the Thief reaches the golden gift. The
