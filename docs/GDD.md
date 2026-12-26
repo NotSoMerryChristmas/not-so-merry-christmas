@@ -107,7 +107,7 @@ the hackathon game. Existing consumed-trap and safe-route protections remain.
 
 | Parameter               | Initial proposal | Status                                                         |
 | ----------------------- | ---------------- | -------------------------------------------------------------- |
-| Match duration          | 10 minutes       | Subject to playtesting                                         |
+| Match duration          | 7 minutes        | Subject to playtesting                                         |
 | Thief movement cooldown | 1 second         | Proposed initial value; subject to playtesting                 |
 | Initial / maximum traps | 6 / 10           | Implemented initial playtesting defaults; subject to balancing |
 

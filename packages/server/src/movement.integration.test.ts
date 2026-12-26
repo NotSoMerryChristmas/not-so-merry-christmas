@@ -219,7 +219,7 @@ test('movement uses shared request validation/role/phase/ID rules and live proje
   if (after.view.kind !== 'saboteur') throw new Error('Wrong role');
   expect(after.view.thiefPosition).toEqual(path[1]);
   const navAfter = latest(navigator);
-  expect({ ...navAfter, remainingMs: 600000 }).toEqual(before);
+  expect({ ...navAfter, remainingMs: 420000 }).toEqual(before);
   expect(
     (
       await request(thief, 'thief:move', {
@@ -1084,7 +1084,7 @@ test('deadline timer is cancelled on shutdown and cancellation; stale callback c
   await Promise.all(started);
   const results: unknown[] = [];
   for (const c of clients) c.on('match:finished', (r) => results.push(r));
-  clock = 600000;
+  clock = 100 + DEFAULT_BALANCE.matchDurationMs;
   timers[0]!.expire();
   await barrier();
   expect(results).toEqual([]);

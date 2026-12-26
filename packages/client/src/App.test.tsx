@@ -65,7 +65,7 @@ test('how to play explains the four roles and the win conditions', () => {
   const html = menuHtml('help');
   for (const role of ['Thief', 'Navigator', 'Operator', 'Saboteur'])
     expect(html).toContain(role);
-  expect(html).toContain('10-minute timer');
+  expect(html).toContain('7-minute timer');
 });
 
 test('lobby marks host and self, and renders names as text', () => {
@@ -385,7 +385,7 @@ test('result screen tells each side the outcome', () => {
 });
 
 test('clock and readiness texts round up', () => {
-  expect(formatClock(600_000)).toBe('10:00');
+  expect(formatClock(420_000)).toBe('7:00');
   expect(formatClock(59_001)).toBe('1:00');
   expect(formatClock(0)).toBe('0:00');
   expect(readiness(0, 'Ready')).toBe('Ready');

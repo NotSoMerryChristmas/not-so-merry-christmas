@@ -32,14 +32,37 @@ test.each([
   rows[0] = row;
   expect(() => parseMap(rows as string[])).toThrow('Invalid map');
 });
-test('authored map is connected, wall-heavy, door-consistent and server-owned', () => {
+test('authored map has nine valid unique doors and remains connected/server-owned', () => {
   const map = parseMap(MAZE_ROWS);
   expect(map.tiles).toHaveLength(21);
   expect(
     map.tiles.flat().filter((tile) => tile === 'wall').length,
   ).toBeGreaterThan(200);
-  expect(map.doors.length).toBeGreaterThan(0);
-  for (const door of map.doors) expect(map.tiles[door.y]![door.x]).toBe('door');
+  expect(map.doors).toHaveLength(9);
+  expect(new Set(map.doors.map(key)).size).toBe(9);
+  expect(map.doors.map(({ x, y }) => [x, y])).toEqual([
+    [15, 1],
+    [3, 5],
+    [17, 5],
+    [19, 9],
+    [4, 11],
+    [15, 11],
+    [1, 15],
+    [5, 19],
+    [12, 19],
+  ]);
+  expect(map.gift).toEqual({ x: 19, y: 19 });
+  for (const door of map.doors) {
+    expect(door.x).toBeGreaterThan(0);
+    expect(door.x).toBeLessThan(20);
+    expect(door.y).toBeGreaterThan(0);
+    expect(door.y).toBeLessThan(20);
+    expect(map.tiles[door.y]![door.x]).toBe('door');
+  }
+});
+test('default match duration is seven minutes and anchored to the server start', () => {
+  expect(DEFAULT_BALANCE.matchDurationMs).toBe(420_000);
+  expect(initializeMatch(ids, 123).deadline).toBe(420_123);
 });
 test('sampled random spawns preserves protected neighborhood and a trap-free route', () => {
   // Deterministic selections exercise distant candidate indices.
@@ -79,7 +102,7 @@ test('sampled random spawns preserves protected neighborhood and a trap-free rou
       ),
     ).toBe(true);
     expect(new Set(match.roles.values()).size).toBe(4);
-    expect(match.deadline).toBe(600100);
+    expect(match.deadline).toBe(100 + DEFAULT_BALANCE.matchDurationMs);
   }
   expect(spawns.size).toBeGreaterThan(8);
 });

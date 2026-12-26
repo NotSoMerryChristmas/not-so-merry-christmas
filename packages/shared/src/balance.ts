@@ -12,7 +12,7 @@ export interface GameplayBalance {
   readonly maxTraps: number;
 }
 export const DEFAULT_BALANCE: Readonly<GameplayBalance> = Object.freeze({
-  matchDurationMs: 600_000,
+  matchDurationMs: 420_000,
   movementCooldownMs: 1_000,
   operatorDisableDurationMs: 5_000,
   operatorDisableCooldownMs: 10_000,
