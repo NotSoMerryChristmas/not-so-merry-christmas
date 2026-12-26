@@ -50,17 +50,17 @@ and refresh old clients. No rolling protocol negotiation or legacy DTO fallback.
   and expiresAt across snapshots. Shared cooldown/in-flight gating applies to
   either action. Missing/expired selections are never auto-refreshed. Unlock is
   intentionally silent and cancels pending disable audio attribution; ACK alone
-  cannot trigger a cue. Final UI integration/review and human tests remain gates.
+  cannot trigger a cue. Same-revision human multiplayer, audio and accessibility verification remain gates.
 
 ## Approved target versus current baseline
 
 | Area            | Implemented baseline retained here                                | Approved target / follow-up                                                          |
 | --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | React selection/expiry UI remains #26                                                |
+| Operator        | Direction plus opaque scanToken, 5s TTL, 51-entry private cache   | Token-bound trap/door selection and expiry UI connected; human verification pending  |
 | Trap counts     | 6 initial / 10 maximum defaults                                   | Initial playtesting values, subject to balancing                                     |
-| Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Consumer controls remain #25/#26                                                     |
-| Navigator tools | Client-only guess and path overlays in the preview                | Integrate live role controls and match lifecycle                                     |
-| Presentation    | Top-down square grid in the development preview                   | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change |
+| Trap removal    | Strict TrapId removal and effective maxTraps; no placement refund | Map and labelled removal controls connected; human verification pending              |
+| Navigator tools | Client-only guess and path overlays in the preview                | Live local Guess/Path/Clear tools connected; human verification pending              |
+| Presentation    | Live top-down square grid, fit/zoom presentation                  | Common underlying geometry for Navigator and Saboteur, no protocol coordinate change |
 
 The server/shared baseline implements the exact reviewed payloads below;
 old requestId-only Operator payloads are rejected. Consumers must use this revision
@@ -77,7 +77,7 @@ post-hackathon and is not a prerequisite for this baseline or release validation
 Specified in #34 and implemented together in #35: shared types, server behavior,
 validators, public defaults and tests. The authored map and Thief DTO are unchanged.
 Affected owners must review cross-component contract changes before dependent
-implementation. Client presentation responsibilities remain #25/#26 work.
+implementation. Client role controls, zoom and keyboard trap placement are implemented; human verification remains a release gate.
 
 ### Exact request and projection changes
 
@@ -338,9 +338,10 @@ Required implementation acceptance evidence:
   cleanup, deadline equality and single terminal result races remain passing;
   typecheck/test/lint/format run in the implementation PR, followed by #14/#20.
 
-Server/shared tests cover the implemented boundaries. Local Navigator overlay,
-selection lifetime UI and real-browser checks remain #25/#26 and #14/#20
-acceptance gates, not claims of completion by shared declarations.
+Server/shared tests cover the implemented boundaries. Live Navigator tools,
+selection lifetime UI, zoom, keyboard trap placement and focus handling are
+implemented. Final same-revision real-player, physical-device and accessibility
+checks remain #14/#20 acceptance gates; implementation does not prove release readiness.
 #22–#24 remain Post-hackathon and are not dependencies.
 
 ## Source and review gate

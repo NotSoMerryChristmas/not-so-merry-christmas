@@ -201,6 +201,8 @@ test('locked heist screen shows no timer, map or controls', () => {
     },
   );
   expect(withMap).toMatch(/class="map map-local" hidden=""/);
+  // The message can take focus when the focused control disappears.
+  expect(html).toMatch(/class="lockdown" role="status" tabindex="-1"/i);
 });
 
 test('operator sees only scanner directions and readiness, no map', () => {
@@ -250,6 +252,47 @@ test('saboteur lists doors with lock state', () => {
   expect(html).toContain('Door at (1, 0) - locked');
   expect(html).toContain('Trap at (2, 0)');
   expect(html).toContain('aria-label="Remove trap at (2, 0)"');
+  // Keyboard alternative to tapping the map.
+  expect(html).toContain('for="trap-x"');
+  expect(html).toContain('for="trap-y"');
+  expect(html).toContain('Place trap at (0, 0)');
+});
+
+test('full maps can be zoomed for precise taps; the Thief view cannot', () => {
+  const adapter = () => {
+    throw new Error('static render does not mount the map');
+  };
+  const navigator: MatchState = {
+    matchId: 'm1',
+    phase: 'playing',
+    remainingMs: 1000,
+    role: 'navigator',
+    view: {
+      kind: 'navigator',
+      map: {
+        width: 3,
+        height: 1,
+        tiles: [['floor', 'floor', 'floor']],
+        doors: [],
+      },
+      gift: { x: 0, y: 0 },
+    },
+  };
+  const html = matchHtml(navigator, null, adapter);
+  expect(html).toMatch(/aria-pressed="false"[^>]*>Zoom in/);
+  expect(html).toContain('style="--columns:3"');
+  const thief = matchHtml(
+    {
+      matchId: 'm1',
+      phase: 'playing',
+      remainingMs: 1000,
+      role: 'thief',
+      view: { kind: 'thief', cells: [], moveCooldownMs: 0 },
+    },
+    null,
+    adapter,
+  );
+  expect(thief).not.toContain('Zoom in');
 });
 
 const operatorState: MatchState = {
