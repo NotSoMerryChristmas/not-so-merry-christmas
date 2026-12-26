@@ -58,19 +58,6 @@ body::after {
     #0b151a;
   border-top: 4px solid #3c524e;
   opacity: 0.9;
-  animation: belt 2.4s linear infinite;
-}
-@keyframes belt {
-  to {
-    background-position:
-      0 0,
-      64px 1rem;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  body::after {
-    animation: none;
-  }
 }
 
 main {
