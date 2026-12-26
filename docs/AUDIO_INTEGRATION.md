@@ -87,3 +87,11 @@ confirmation, mute and lifecycle cancellation apply. Focused tests cover wrapper
 routing and successful local annotation/first-path-tile notifications. Final
 four-human audio listening, live same-revision privacy/mix and #53/#54 UI
 verification remain pending. Earlier test counts above identify the prior baseline.
+
+## Door unlock consumer integration (#59)
+
+Unlock is deliberately silent: no new cue mapping was approved for this action.
+The audio decorator clears pending confirmations before sending unlock so its
+shared cooldown cannot falsely confirm a previous trap-disable sound. Trap
+disable retains ACK-plus-authorized-snapshot confirmation. No ACK-only cue is
+added. Same-revision human mix/privacy and visual integration checks remain open.

@@ -23,6 +23,7 @@ export interface OperatorView {
   readonly scanToken: string;
   readonly kind: 'operator';
   readonly trapDirections: readonly TrapDirection[];
+  readonly lockedDoorDirections: readonly TrapDirection[];
   readonly abilityCooldownMs: Milliseconds;
 }
 export interface SaboteurView {

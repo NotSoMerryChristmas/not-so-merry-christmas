@@ -31,9 +31,12 @@ team-wide lockdown**: heist controls and information disappear while the timer
 continues; Saboteur stays active. Disconnecting or leaving during play cancels
 the room rather than declaring a winner.
 
+Directional door unlock is connected through the client transport/store and
+separate labelled radar targets; final human/UI integration verification is pending. Existing lock displays use permanent lock state.
+
 Server ability defaults are 5-second selected-trap disable / 10-second Operator
 cooldown, 6 initial / 10 maximum installed traps, 10-second placement cooldown,
-and 5-second door lock / 15-second lock cooldown. Placement and locks preserve a
+and permanent door lock / 15-second lock cooldown, with 5-second protection after Operator unlock. Placement and locks preserve a
 safe route. These balancing values remain subject to playtesting; the confirmed
 lockdown rule is unchanged. See [GDD](docs/GDD.md) and
 [Contracts](docs/CONTRACTS.md) for exact rules and the target/current distinction.

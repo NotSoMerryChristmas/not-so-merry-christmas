@@ -926,7 +926,7 @@ test('real clients validate all abilities and project durations without extra no
   await tick(100);
   const sb = latest(saboteur);
   if (sb.view.kind !== 'saboteur') throw new Error('Wrong role');
-  expect(sb.view.doors[0]!.lockedRemainingMs).toBe(4900);
+  expect(sb.view.doors[0]!.locked).toBe(true);
   expect(latest(navigator).view).toEqual(
     view.kind === 'saboteur'
       ? { kind: 'navigator', map: view.map, gift: view.gift }
@@ -935,7 +935,7 @@ test('real clients validate all abilities and project durations without extra no
   await tick(5000);
   const opened = latest(saboteur);
   if (opened.view.kind !== 'saboteur') throw new Error('Wrong role');
-  expect(opened.view.doors[0]!.lockedRemainingMs).toBe(0);
+  expect(opened.view.doors[0]!.locked).toBe(true);
   clock = 10000;
   expect((await request(thief, 'thief:move', { direction: 'south' })).ok).toBe(
     true,
@@ -988,7 +988,11 @@ test('real clients validate all abilities and project durations without extra no
   ).toEqual({ ok: true, requestId: counters.get(saboteur) });
   expect(
     await request(saboteur, 'saboteur:lock-door', { doorId: 'door-3-1' }),
-  ).toEqual({ ok: true, requestId: counters.get(saboteur) });
+  ).toEqual({
+    ok: false,
+    requestId: counters.get(saboteur),
+    code: 'ACTION_REJECTED',
+  });
   await tick(16100);
   for (const c of [thief, operator, navigator])
     expect(latest(c).view).toEqual({ kind: 'locked' });

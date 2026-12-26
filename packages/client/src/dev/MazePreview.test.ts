@@ -562,7 +562,8 @@ test('Saboteur countdowns do not repaint until gate/trap visual state changes', 
     traps: disabled.traps.map((t) => ({ ...t, disabledRemainingMs: 2000 })),
     doors: disabled.doors.map((d) => ({
       ...d,
-      lockedRemainingMs: d.lockedRemainingMs > 0 ? 1000 : 0,
+      locked: d.locked,
+      relockProtectedRemainingMs: 0,
     })),
   });
   expect(paint).toHaveBeenCalledTimes(1);
@@ -574,7 +575,11 @@ test('Saboteur countdowns do not repaint until gate/trap visual state changes', 
   adapter.setView({
     ...disabled,
     traps: disabled.traps.map((t) => ({ ...t, disabledRemainingMs: 0 })),
-    doors: disabled.doors.map((d) => ({ ...d, lockedRemainingMs: 0 })),
+    doors: disabled.doors.map((d) => ({
+      ...d,
+      locked: false,
+      relockProtectedRemainingMs: 0,
+    })),
   });
   expect(paint).toHaveBeenCalledTimes(3);
   adapter.destroy();

@@ -499,6 +499,7 @@ export function createLobbyServer(
       'match:start',
       'thief:move',
       'operator:disable',
+      'operator:unlock-door',
       'saboteur:place-trap',
       'saboteur:remove-trap',
       'saboteur:lock-door',
@@ -548,7 +549,8 @@ export function createLobbyServer(
               ? joinRequest
               : event === 'thief:move'
                 ? moveRequest
-                : event === 'operator:disable'
+                : event === 'operator:disable' ||
+                    event === 'operator:unlock-door'
                   ? disableRequest
                   : event === 'saboteur:remove-trap'
                     ? removeRequest
@@ -565,6 +567,7 @@ export function createLobbyServer(
         if (
           event === 'thief:move' ||
           event === 'operator:disable' ||
+          event === 'operator:unlock-door' ||
           event === 'saboteur:place-trap' ||
           event === 'saboteur:remove-trap' ||
           event === 'saboteur:lock-door'
@@ -583,9 +586,12 @@ export function createLobbyServer(
             .get(code)!
             .find((member) => member.socketId === socket.id)!;
           const action: Ability =
-            event === 'operator:disable'
+            event === 'operator:disable' || event === 'operator:unlock-door'
               ? {
-                  kind: 'disable',
+                  kind:
+                    event === 'operator:unlock-door'
+                      ? 'unlock-door'
+                      : 'disable',
                   direction: (result.data as z.infer<typeof disableRequest>)
                     .direction,
                   scanToken: (result.data as z.infer<typeof disableRequest>)

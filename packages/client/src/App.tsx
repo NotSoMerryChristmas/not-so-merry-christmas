@@ -66,7 +66,7 @@ export function App({ store, createAdapter }: Props) {
           onPlaceTrap={(position) => void store.placeTrap(position)}
           onLockDoor={(doorId) => void store.lockDoor(doorId)}
           selection={state.selection}
-          onSelect={(direction) => store.select(direction)}
+          onSelect={(direction, kind) => store.select(direction, kind)}
           onDisable={() => void store.disable()}
           onRemoveTrap={(trapId) => void store.removeTrap(trapId)}
           onLeave={onLeave}

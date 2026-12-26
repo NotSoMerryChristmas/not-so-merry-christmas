@@ -12,6 +12,7 @@ export interface OperatorScan {
   issuedAt: number;
   thief: Position;
   targets: Map<TrapDirection, string>;
+  doors: Map<TrapDirection, { id: string; version: string }>;
 }
 const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 const vectors = [
@@ -53,6 +54,7 @@ export function issueScan(
 ) {
   purgeScans(match, now);
   const targets = new Map<TrapDirection, string>();
+  const doors = new Map<TrapDirection, { id: string; version: string }>();
   const distance = (p: Position) => {
     const dx = Math.abs(p.x - match.thief.x),
       dy = Math.abs(p.y - match.thief.y);
@@ -76,6 +78,23 @@ export function issueScan(
     const direction = trapDirection(match.thief, trap)!;
     if (!targets.has(direction)) targets.set(direction, trap.id);
   }
+  for (const door of [...match.map.doors].sort((a, b) => {
+    const da = distance(a),
+      db = distance(b);
+    return da[0]! - db[0]! || da[1]! - db[1]! || a.y - b.y || a.x - b.x;
+  })) {
+    const version = match.lockedDoors.get(door.id);
+    const d = distance(door)[0]!;
+    const direction = trapDirection(match.thief, door);
+    if (
+      version &&
+      d > 0 &&
+      d <= match.balance.operatorRangeTiles &&
+      direction &&
+      !doors.has(direction)
+    )
+      doors.set(direction, { id: door.id, version });
+  }
   // Exactly one independent nonce per projection, including empty scans.
   const scanToken = randomUUID();
   match.operatorScans.set(scanToken, {
@@ -83,11 +102,13 @@ export function issueScan(
     issuedAt: now,
     thief: { ...match.thief },
     targets,
+    doors,
   });
   while (match.operatorScans.size > FOUR_PLAYER_RULES.operatorScanCacheLimit)
     match.operatorScans.delete(match.operatorScans.keys().next().value!);
   return {
     scanToken,
     trapDirections: directions.filter((d) => targets.has(d)),
+    lockedDoorDirections: directions.filter((d) => doors.has(d)),
   };
 }

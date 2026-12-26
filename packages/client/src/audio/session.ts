@@ -123,8 +123,8 @@ export function createAudioSession(sink: AudioSink) {
           b.doors.some(
             (d) =>
               d.id === pending.get('lock') &&
-              d.lockedRemainingMs > 0 &&
-              a.doors.some((o) => o.id === d.id && o.lockedRemainingMs === 0),
+              d.locked &&
+              a.doors.some((o) => o.id === d.id && !o.locked),
           )
         )
           sink.play('bolt');
@@ -159,6 +159,10 @@ export function withAudio(
       return session.action('disable', () =>
         client.disable(direction, scanToken),
       );
+    },
+    unlockDoor(direction, scanToken) {
+      session.cancelPending();
+      return client.unlockDoor(direction, scanToken);
     },
     removeTrap(id) {
       return session.action('remove', () => client.removeTrap(id), id);

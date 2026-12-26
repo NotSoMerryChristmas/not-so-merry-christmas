@@ -39,6 +39,8 @@ export interface RoomState {
 }
 
 export interface OperatorSelection {
+  readonly kind: 'trap' | 'door';
+  readonly receivedAt: number;
   readonly direction: TrapDirection;
   /** The original scan's token; later snapshots never replace it. */
   readonly scanToken: string;
@@ -78,7 +80,10 @@ function keepSelection(
 ): OperatorSelection | null {
   if (!selection || previous?.matchId !== next.matchId) return null;
   if (next.view.kind !== 'operator') return null;
-  return next.view.trapDirections.includes(selection.direction)
+  return (selection.kind === 'door'
+    ? next.view.lockedDoorDirections
+    : next.view.trapDirections
+  ).includes(selection.direction)
     ? selection
     : null;
 }
@@ -91,6 +96,11 @@ export function createRoomStore(
   let state: RoomState = initial;
   // Receipt time of the latest snapshot, i.e. of its Operator scan.
   let receivedAt = 0;
+  let actionEpoch = 0;
+  function invalidateActions() {
+    actionEpoch++;
+    inFlight.clear();
+  }
   const listeners = new Set<() => void>();
   // One request per action kind in flight, so held keys cannot flood the
   // server's per-connection request limit. Not an authority on cooldowns.
@@ -104,6 +114,7 @@ export function createRoomStore(
   client.subscribe((event) => {
     switch (event.type) {
       case 'joined':
+        invalidateActions();
         set({ ...initial, session: event.payload });
         break;
       case 'lobby':
@@ -112,6 +123,13 @@ export function createRoomStore(
         break;
       case 'match':
         if (!state.session || state.result) break;
+        if (
+          !state.match ||
+          state.match.matchId !== event.payload.matchId ||
+          state.match.role !== event.payload.role ||
+          event.payload.view.kind === 'locked'
+        )
+          invalidateActions();
         receivedAt = now();
         // Full replacement: a locked snapshot never keeps the previous view.
         set({
@@ -123,6 +141,7 @@ export function createRoomStore(
         });
         break;
       case 'finished':
+        invalidateActions();
         if (!state.session) break;
         set({
           match: null,
@@ -138,12 +157,12 @@ export function createRoomStore(
           error = 'The room closed because a player disconnected.';
         else if (!leftByChoice && state.match)
           error = 'The match ended because a player left.';
-        inFlight.clear();
+        invalidateActions();
         set({ ...initial, error });
         break;
       }
       case 'disconnected':
-        inFlight.clear();
+        invalidateActions();
         set({ ...initial, error: 'Connection lost.' });
         break;
     }
@@ -178,17 +197,19 @@ export function createRoomStore(
     // Lockdown removes all gameplay input; the server would reject it anyway.
     if (!state.match || state.match.view.kind === 'locked') return;
     if (inFlight.has(action)) return;
+    const epoch = actionEpoch;
     inFlight.add(action);
     set({ actionError: null });
     try {
       const result = await request();
-      if (!state.match) return;
+      if (!state.match || epoch !== actionEpoch) return;
       settled?.(result);
       if (!result.ok) set({ actionError: message(result.code) });
     } catch {
-      if (state.match) set({ actionError: message('INTERNAL_ERROR') });
+      if (state.match && epoch === actionEpoch)
+        set({ actionError: message('INTERNAL_ERROR') });
     } finally {
-      inFlight.delete(action);
+      if (epoch === actionEpoch) inFlight.delete(action);
     }
   }
 
@@ -244,17 +265,27 @@ export function createRoomStore(
       await act('lock-door', () => client.lockDoor(doorId));
     },
     /** Selects a direction of the current scan; choosing it again clears it. */
-    select(direction: TrapDirection) {
+    select(direction: TrapDirection, kind: 'trap' | 'door' = 'trap') {
       const view = state.match?.view;
       if (view?.kind !== 'operator') return;
-      if (state.selection?.direction === direction) {
+      if (
+        state.selection?.direction === direction &&
+        state.selection.kind === kind
+      ) {
         set({ selection: null });
         return;
       }
-      if (!view.trapDirections.includes(direction)) return;
+      if (
+        !(
+          kind === 'door' ? view.lockedDoorDirections : view.trapDirections
+        ).includes(direction)
+      )
+        return;
       set({
         actionError: null,
         selection: {
+          kind,
+          receivedAt,
           direction,
           scanToken: view.scanToken,
           expiresAt: receivedAt + FOUR_PLAYER_RULES.operatorScanTtlMs,
@@ -262,12 +293,17 @@ export function createRoomStore(
       });
     },
     async disable() {
+      const view = state.match?.view;
+      if (view?.kind !== 'operator' || view.abilityCooldownMs > 0) return;
       const sent = state.selection;
       // An expired selection is not sent; the Operator chooses again.
       if (!sent || selectionRemainingMs(sent, now()) <= 0) return;
       await act(
         'disable',
-        () => client.disable(sent.direction, sent.scanToken),
+        () =>
+          sent.kind === 'door'
+            ? client.unlockDoor(sent.direction, sent.scanToken)
+            : client.disable(sent.direction, sent.scanToken),
         (result) => {
           // Used, or unavailable: either way the token is spent or dead.
           // A newer selection made meanwhile is kept.

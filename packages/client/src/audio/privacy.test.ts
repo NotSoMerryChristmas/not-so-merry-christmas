@@ -76,7 +76,7 @@ test.each(['remove', 'lock'] as const)(
         gift: { x: 9, y: 9 },
         thiefPosition: { x: 1, y: 1 },
         traps: [{ id: 't', x: 2, y: 2, disabledRemainingMs: 0 }],
-        doors: [{ id: 'd', lockedRemainingMs: 0 }],
+        doors: [{ id: 'd', locked: false, relockProtectedRemainingMs: 0 }],
         maxTraps: 10,
         trapPlacementCooldownMs: 0,
         doorLockCooldownMs: 0,
@@ -95,7 +95,7 @@ test.each(['remove', 'lock'] as const)(
       view: {
         ...state.view,
         traps: [],
-        doors: [{ id: 'd', lockedRemainingMs: 5000 }],
+        doors: [{ id: 'd', locked: true, relockProtectedRemainingMs: 0 }],
       },
     };
     s.event({ type: 'match', payload: changed });

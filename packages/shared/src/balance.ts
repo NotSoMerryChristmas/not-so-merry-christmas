@@ -6,7 +6,7 @@ export interface GameplayBalance {
   readonly operatorDisableCooldownMs: number;
   readonly operatorRangeTiles: number;
   readonly trapPlacementCooldownMs: number;
-  readonly doorLockDurationMs: number;
+  readonly doorRelockProtectionMs: number;
   readonly doorLockCooldownMs: number;
   readonly initialTrapCount: number;
   readonly maxTraps: number;
@@ -18,7 +18,7 @@ export const DEFAULT_BALANCE: Readonly<GameplayBalance> = Object.freeze({
   operatorDisableCooldownMs: 10_000,
   operatorRangeTiles: 1,
   trapPlacementCooldownMs: 10_000,
-  doorLockDurationMs: 5_000,
+  doorRelockProtectionMs: 5_000,
   doorLockCooldownMs: 15_000,
   initialTrapCount: 6,
   maxTraps: 10,
