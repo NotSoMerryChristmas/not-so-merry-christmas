@@ -450,3 +450,52 @@ button.small {
 .tools button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 3px #ffd966;
 }
+
+/* Final SVG menu composition; gameplay/lobby layouts keep their own sizing. */
+main.menu-screen {
+  position: relative;
+  width: min(100%, 80rem);
+  padding: 4rem 1rem 1rem;
+}
+.menu-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.menu-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+.menu-copy {
+  min-width: 0;
+  text-align: center;
+}
+.menu-eyebrow {
+  color: #c6aa75;
+  font-size: 0.9rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin: 0 0 1.25rem;
+}
+.menu-screen .title {
+  font-size: clamp(1.25rem, 2.8vw, 2.5rem);
+}
+.menu-screen .title-top { font-size: 1.35em; letter-spacing: 0; }
+.menu-screen .title-bottom { font-size: 2em; letter-spacing: 0; }
+.menu-screen .tagline { margin: 1rem 0 2rem; letter-spacing: 0.15em; }
+.menu-screen .menu { width: min(100%, 26rem); }
+.menu-screen .menu-step { text-align: left; }
+.menu-vault { width: 100%; display: block; pointer-events: none; }
+.menu-facts { color: #a2b0b4; font-size: 0.8rem; margin: 1.5rem 0 0; }
+@media (max-width: 700px) {
+  main.menu-screen { padding: 3rem 0 0; }
+  .menu-layout { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .menu-screen .title { font-size: clamp(1.1rem, 5vw, 2rem); }
+  .menu-eyebrow { font-size: 0.75rem; }
+  .menu-screen .tagline { font-size: 0.7rem; letter-spacing: 0.08em; }
+  .menu-vault { width: min(100%, 30rem); justify-self: center; }
+}
