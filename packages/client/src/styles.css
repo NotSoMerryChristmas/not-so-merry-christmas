@@ -458,11 +458,15 @@ main.menu-screen {
   padding: 4rem 1rem 1rem;
 }
 .menu-lights {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
+  position: fixed;
+  top: -0.75rem;
+  width: min(40vw, 27.5rem);
   pointer-events: none;
+}
+.menu-lights-left { left: 0; }
+.menu-lights-right { right: 0; }
+@media (max-width: 700px) {
+  .menu-lights { top: -0.4rem; }
 }
 .menu-layout {
   display: grid;

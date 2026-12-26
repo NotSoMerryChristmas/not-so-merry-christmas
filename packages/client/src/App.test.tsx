@@ -27,7 +27,9 @@ test('main menu offers choices first, with no exposed form', () => {
   expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 7 MINUTES');
   expect(html).toContain('class="menu-layout"');
   expect(html).toMatch(/class="menu-vault"[^>]*alt=""[^>]*aria-hidden="true"/);
-  expect(html).toMatch(/class="menu-lights"[^>]*alt=""[^>]*aria-hidden="true"/);
+  expect(html).toMatch(
+    /class="menu-lights menu-lights-left"[^>]*alt=""[^>]*aria-hidden="true"/,
+  );
   expect(html.match(/<h1/g)).toHaveLength(1);
 });
 

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Pending } from '../room/store.js';
 
 const vault = new URL('./art/menu-vault.svg', import.meta.url).href;
+const rightLights = new URL('./art/menu-lights-right.svg', import.meta.url)
+  .href;
 const lights = new URL('./art/menu-lights.svg', import.meta.url).href;
 
 export type MenuStep = 'choose' | 'host' | 'join' | 'help';
@@ -173,7 +175,18 @@ export function MainMenu(props: Props) {
   }
   return (
     <>
-      <img className="menu-lights" src={lights} alt="" aria-hidden="true" />
+      <img
+        className="menu-lights menu-lights-left"
+        src={lights}
+        alt=""
+        aria-hidden="true"
+      />
+      <img
+        className="menu-lights menu-lights-right"
+        src={rightLights}
+        alt=""
+        aria-hidden="true"
+      />
       <div className="menu-layout">
         <div className="menu-copy">
           <p className="menu-eyebrow">The Christmas Heist</p>
