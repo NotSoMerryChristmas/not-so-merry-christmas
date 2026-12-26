@@ -209,6 +209,7 @@ test('all walkable viewpoints show only the same nearby wall motifs as both full
   const sab = initialState(match, 'b').view;
   if (nav.kind !== 'navigator' || sab.kind !== 'saboteur') throw Error();
   const list = nav.map.decorations!;
+  expect(list).toHaveLength(36);
   // Make each candidate row the bottom edge in turn to exercise the guard.
   for (const y of new Set(list.map((p) => p.y))) {
     expect(
@@ -245,7 +246,7 @@ test('all walkable viewpoints show only the same nearby wall motifs as both full
       const visible = list.filter(
         (p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1,
       );
-      expect(visible.length).toBeLessThanOrEqual(1);
+      expect(visible.length).toBeLessThanOrEqual(4);
       expect(v.cells.filter((c) => c.decor)).toEqual(
         visible.map((p) => ({
           dx: p.x - x,

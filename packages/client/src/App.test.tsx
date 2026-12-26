@@ -40,28 +40,31 @@ test('main menu offers choices first, with no exposed form', () => {
   expect(html).not.toContain('<input');
   expect(html).toContain('The Christmas Heist');
   expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 7 MINUTES');
-  expect(html).toMatch(
-    /class="menu-artwork-image"[^>]*alt=""[^>]*aria-hidden="true"/,
-  );
+  expect(html).toMatch(/class="menu-artwork" aria-hidden="true"/);
   expect(html).toContain('class="menu-controls menu-controls-choice"');
-  expect(html).toContain('class="visually-hidden">Not So Merry Christmas</h1>');
+  expect(html).toContain('class="menu-heading"');
   expect(html.match(/<h1/g)).toHaveLength(1);
 });
 
-test('menu layout keeps responsive artwork, mobile actions and audio placement', () => {
-  const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
-  const mobileStart = styles.lastIndexOf('@media (max-width: 700px)');
-  expect(mobileStart).toBeGreaterThan(-1);
-  const mobileStyles = styles.slice(mobileStart);
-  expect(mobileStyles).toMatch(
-    /\.menu-artwork\s*\{[^}]*aspect-ratio:\s*1000\s*\/\s*650;/,
+test('menu keeps artwork proportional, controls visible and audio top right', () => {
+  const rule = (selector: string) =>
+    styles.match(new RegExp(`\\n${selector} \\{([^}]*)\\}`))?.[1] ?? '';
+  expect(rule('\\.menu-wall')).toContain('object-fit: cover;');
+  expect(rule('\\.menu-grinch')).toContain('height: auto;');
+  expect(styles).not.toContain('color: transparent');
+  expect(rule('body:has\\(main\\.menu-screen\\) \\.audio-settings')).toContain(
+    'right: 0.5rem;',
   );
-  expect(mobileStyles).toMatch(
-    /\.menu-controls-choice \.menu button\s*\{[^}]*min-height:\s*2\.75rem;/,
-  );
-  expect(mobileStyles).toMatch(
-    /body:has\(main\.menu-screen\) \.audio-settings\s*\{[^}]*top:\s*0;[^}]*right:\s*0;/,
-  );
+});
+
+test('menu artwork carries no text or drawn controls', () => {
+  for (const name of ['wall', 'lamps', 'conveyor', 'grinch']) {
+    const svg = readFileSync(
+      new URL(`./screens/art/menu-${name}.svg`, import.meta.url),
+      'utf8',
+    );
+    expect(svg).not.toContain('<text');
+  }
 });
 
 function menuHtml(step: MenuStep, pending: Pending = null) {

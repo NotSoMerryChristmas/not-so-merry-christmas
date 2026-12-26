@@ -275,7 +275,7 @@ test('Thief uses only cardinal local walkable cells and stops on lifecycle chang
   east();
   press(4, 3); // center
   press(7, 5); // diagonal
-  press(1, 3); // blocked
+  press(4, 1); // blocked north wall in the current authorized fixture
   adapter.setView({
     ...thief,
     cells: thief.cells.map((cell) => ({ ...cell, terrain: 'walkable' })),

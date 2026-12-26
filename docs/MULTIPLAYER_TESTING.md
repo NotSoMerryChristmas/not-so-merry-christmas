@@ -2,7 +2,8 @@
 
 This phase uses real development-only Socket.IO clients against the local server.
 It does not complete issue #14 or its React/Phaser acceptance gates. Native issue
-dependencies remain unchanged, including pending #26 consumer work.
+dependencies remain unchanged, including the remaining manual accessibility
+verification tracked by #26.
 
 ## Running the checks
 
@@ -54,17 +55,54 @@ The bundle audit detects server/test module imports and literal authored map row
 It is a regression guard, not proof against arbitrary encoding or deliberate
 obfuscation of private data. Static package-boundary lint tests remain in force.
 
+## User-reported local multiplayer run (2026-12-26)
+
+The user reported running the current-main game on two physical computers
+connected by Ethernet on the same LAN. Two human participants operated four
+independent browser sessions.
+
+The reported test target was current `main`. The exact commit SHA checked out in
+the four sessions, browser/OS versions and captured network payloads were not
+provided. The repository's `origin/main` was verified as
+`6987c550f2b8b402861b97d49bbc22c83aff20f3` while recording this report; this
+does not independently prove that every test session used that exact revision.
+
+| Reported result | Scenario                                                                |
+| --------------- | ----------------------------------------------------------------------- |
+| PASS            | Create a room and start a match with four sessions                      |
+| PASS            | Thief movement and visibility boundary                                  |
+| PASS            | Navigator Guess/Path tools and keyboard controls                        |
+| PASS            | Saboteur trap placement and removal                                     |
+| PASS            | Door locking and Operator unlock                                        |
+| PASS            | Operator trap disable                                                   |
+| PASS            | 10-second lockdown and recovery                                         |
+| PASS            | Gift pickup victory and timeout Saboteur victory                        |
+| PASS            | Audio/music playback and mute/volume controls                           |
+| PASS            | Disconnect and create a new room                                        |
+| PASS            | No hidden information was observed between roles in player-facing views |
+
+These are user-reported observations, not independently witnessed checks.
+The information-leakage result describes what was observable in the sessions;
+raw event/ACK payload capture and inspection were not reported. The automated
+Phase A tests above remain the evidence for payload allowlists and counterfactual
+hidden-state checks.
+
+This was two human participants, not four human players. The exact browser/OS,
+output devices and tested SHA were not recorded. Physical mobile, screen-reader,
+detailed audio mix/privacy and public deployment checks were not performed or
+reported. Do not mark those criteria complete based on this run.
+
 ## Remaining final integration gate
 
-After #26 lands, use the same reviewed client/server revision and four independent
-browser sessions, then four human players. Verify actual Operator direction
-selection retains its original token and expiry, removal controls preserve
-placement cooldown/capacity, and local Navigator annotations survive ordinary
-snapshots but clear on lockdown, role/match changes, closure, disconnect and finish.
+The reported run does not satisfy the four-human acceptance criterion or verify
+that all four sessions used the same recorded revision. Before treating #14 as
+complete, conduct the four-human test and record its tested SHA. The report did
+not include raw payload capture, Operator token/expiry boundary cases or
+Navigator annotation behavior across every lifecycle transition.
 
 Inspect browser frames and UI/Phaser state across local visibility changes,
 lockdown/recovery, both outcomes and disconnect. Verify that UI controls do not
 expose unauthorized IDs, map data, live Navigator door states or stale views.
-Include mobile touch, desktop controls and real-device checks as available.
-These checks, final client integration and human playtesting have not been
-performed by the backend harness. Do not mark #14 complete on this evidence alone.
+Mobile touch, screen-reader checks, detailed audio mix/privacy and public
+deployment remain outside the reported run. The backend harness did not perform
+these manual checks. Do not mark #14 complete on the available evidence alone.

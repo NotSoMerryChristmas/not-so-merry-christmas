@@ -13,6 +13,14 @@ function commands(draw: (c: CanvasRenderingContext2D) => void) {
   const out: unknown[][] = [];
   const c = {
     imageSmoothingEnabled: true,
+    save() {},
+    restore() {},
+    translate(...v: number[]) {
+      out.push(['translate', ...v]);
+    },
+    rotate(r: number) {
+      out.push(['rotate', r]);
+    },
     drawImage(image: { name: string }, ...args: number[]) {
       const dest = args.length === 8 ? args.slice(4) : args;
       expect(dest).toEqual([0, 0, 32, 32]);
@@ -132,6 +140,36 @@ test('Thief draws exactly nine local surfaces without global layout, gate, trap 
     },
   };
   const out = commands((c) => paint(c, poisoned, 100, 0, textures));
+  expect(
+    out.some((a) => String(a[0]).startsWith('wall') && a[0] !== 'wall'),
+  ).toBe(false);
+  // Paired unauthorized metadata is never consulted for local wall rendering.
+  const paired = {
+    ...v,
+    cells: [...v.cells],
+    get map() {
+      throw Error('Other hidden geometry');
+    },
+  };
+  expect(commands((c) => paint(c, paired, 100, 0, textures))).toEqual(out);
+  expect(
+    commands((c) =>
+      paint(
+        c,
+        {
+          ...v,
+          cells: v.cells.map((cell, i) =>
+            i === 0
+              ? { dx: cell.dx, dy: cell.dy, terrain: 'walkable' as const }
+              : cell,
+          ),
+        },
+        100,
+        0,
+        textures,
+      ),
+    ),
+  ).not.toEqual(out);
   expect(out.filter((a) => a[0] === 'wall' || a[0] === 'floor')).toHaveLength(
     9,
   );
@@ -225,7 +263,7 @@ test('a mismatched decoded image dimension fails the batch without a visual fall
     ready = vi.fn(),
     failed = vi.fn();
   loadTextures(ready, failed);
-  Object.defineProperty(images[0], 'naturalWidth', { value: 64 });
+  Object.defineProperty(images[0], 'naturalWidth', { value: 63 });
   images[0].onload!();
   expect(failed).toHaveBeenCalledTimes(1);
   expect(ready).not.toHaveBeenCalled();
@@ -249,12 +287,12 @@ test('all seven static overlays stay on wall panels in both map views and skip i
     };
     const out = commands((c) => paint(c, { ...v, map }, 0, 0, textures));
     const motifs = [
-      'bell',
-      'wreath',
       'vent',
+      'candy',
+      'bell',
       'control',
       'lamp',
-      'candy',
+      'wreath',
       'sign',
     ];
     expect(

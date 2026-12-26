@@ -183,7 +183,9 @@ test('a decorated wall moves across local offsets and disappears without history
     return v.cells.filter((c) => c.decor);
   }
   const before = decorated(0);
-  expect(before).toEqual([{ dx: 1, dy: 1, terrain: 'blocked', decor: 'bell' }]);
+  expect(before).toEqual([
+    { dx: 1, dy: -1, terrain: 'blocked', decor: 'bell' },
+  ]);
   const nav = projectState(m, 'n', 0).view;
   for (const [now, dx] of [
     [0, 0],
@@ -191,12 +193,14 @@ test('a decorated wall moves across local offsets and disappears without history
     [2000, -2],
   ] as const) {
     expect(moveThief(m, 't', 'east', now)).toEqual({});
-    expect(decorated(now)).toEqual(dx === -2 ? [] : [{ ...before[0], dx }]);
+    expect(decorated(now).filter((c) => c.decor === 'bell')).toEqual(
+      dx === -2 ? [] : [{ ...before[0], dx }],
+    );
     expect(projectState(m, 'n', now).view).toEqual(nav);
   }
   m.thief = { x: 1, y: 1 };
-  m.map.tiles[2][2] = 'door';
-  m.map.doors.push({ id: 'test', x: 2, y: 2 });
+  m.map.tiles[0][2] = 'door';
+  m.map.doors.push({ id: 'test', x: 2, y: 0 });
   m.lockedDoors.set('test', 'fixture-lock');
   expect(decorated(3000)).toEqual([]);
   m.lockdownUntil = 5000;

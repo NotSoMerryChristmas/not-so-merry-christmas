@@ -593,7 +593,10 @@ For #73 the server owns the fixed wall decorations. Only Navigator and
 Saboteur receive the same static MapDto.decorations list of {x,y,decor}.
 An absent list means no overlays in older or synthetic views. The current
 server always includes the list on both maps. A Thief LocalCell may include
-only one additional field, decor, for a decorated wall in this snapshot.
+only one additional field, decor, for a decorated wall in this snapshot. Placements are server-private and
+limited to straight horizontal W/E walls with a walkable south face, never
+Vertical/Corner/T/Cross/End pieces. Full-map autotiling uses static map tiles only;
+Thief keeps the neutral wall panel, without new neighbour/orientation fields.
 The value is bell, candy, control, lamp, sign, vent or wreath. Omit it on
 all other cells including locked doors, out-of-bounds cells and the entire
 bottom boundary row. Never include the list, global coordinates, a unique

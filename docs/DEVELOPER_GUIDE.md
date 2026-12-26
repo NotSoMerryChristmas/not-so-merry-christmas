@@ -119,9 +119,12 @@ panel 11.2:1, primary button text 6.4:1, gold labels/links 7.4:1, hint text
 8.4:1, error text 11.9:1; the small red title line is 4.1:1 and is kept at
 bold large-text size; input borders 3.2:1 and secondary button borders 3.8:1.
 
-Remaining limitations: keyboard input has regression coverage, but focus
-styling/announcements require browser verification; physical phones and screen
-readers are not yet verified; the final pixel font is TBD.
+The user-reported local multiplayer run on 2026-12-26 passed Navigator Guess/Path
+keyboard controls across four independent browser sessions operated by two
+people (see [Multiplayer verification](MULTIPLAYER_TESTING.md)). The exact
+tested commit and browser/OS versions were not recorded. Focus styling and
+screen-reader announcements were not confirmed; screen readers and physical
+phones remain unverified. The final pixel font is TBD.
 
 The room boundary is `packages/client/src/room/client.ts`; `main.tsx` selects
 the live `socketClient.ts`. The mock client remains for Vitest only.

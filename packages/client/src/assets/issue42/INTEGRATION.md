@@ -22,8 +22,10 @@ facing. Direction for keyboard/other input outside this adapter cannot be recove
 from the coordinate-free Thief projection; it stays at the last available facing.
 No direction is inferred from hidden state, terrain changes or global coordinates.
 
-Only wall-panel and floor-metal-1 are used for surfaces, identically for all roles.
-#73 adds seven static overlays on wall-panel using server projections.
+Floor-metal-1 remains unchanged. #73 now uses the supplied six wall autotiles
+for authorized full maps; Thief retains wall-panel to avoid exposing hidden
+adjacency. Horizontal autotile pixels equal wall-panel. Seven static overlays
+use server projections; see [wall integration](../issue73/walls/INTEGRATION.md).
 Each overlay fills one logical tile. The bottom boundary stays plain.
 Floor-metal-2, pipes, the old vent wall and trees remain unused.
 

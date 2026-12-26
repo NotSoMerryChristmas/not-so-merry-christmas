@@ -1,5 +1,24 @@
 /** Generic artwork only: no world layout, landmark IDs or gameplay metadata. */
 export const sources = {
+  wallHorizontal: new URL(
+    '../assets/issue73/walls/wall-horizontal-64.png',
+    import.meta.url,
+  ).href,
+  wallVertical: new URL(
+    '../assets/issue73/walls/wall-vertical-64.png',
+    import.meta.url,
+  ).href,
+  wallCorner: new URL(
+    '../assets/issue73/walls/wall-corner-64.png',
+    import.meta.url,
+  ).href,
+  wallT: new URL('../assets/issue73/walls/wall-t-64.png', import.meta.url).href,
+  wallCross: new URL(
+    '../assets/issue73/walls/wall-cross-64.png',
+    import.meta.url,
+  ).href,
+  wallEnd: new URL('../assets/issue73/walls/wall-end-64.png', import.meta.url)
+    .href,
   thief: new URL(
     '../assets/issue42/thief/thief-bidirectional-64.png',
     import.meta.url,
