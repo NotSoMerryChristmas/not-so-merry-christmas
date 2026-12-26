@@ -2,10 +2,10 @@ import { FOUR_PLAYER_RULES } from '@nsmc/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Pending } from '../room/store.js';
 
-const vault = new URL('./art/menu-vault.svg', import.meta.url).href;
-const rightLights = new URL('./art/menu-lights-right.svg', import.meta.url)
-  .href;
-const lights = new URL('./art/menu-lights.svg', import.meta.url).href;
+const factoryArtwork = new URL(
+  './art/main-menu-factory-v3.svg',
+  import.meta.url,
+).href;
 
 export type MenuStep = 'choose' | 'host' | 'join' | 'help';
 
@@ -175,32 +175,25 @@ export function MainMenu(props: Props) {
   }
   return (
     <>
-      <img
-        className="menu-lights menu-lights-left"
-        src={lights}
-        alt=""
-        aria-hidden="true"
-      />
-      <img
-        className="menu-lights menu-lights-right"
-        src={rightLights}
-        alt=""
-        aria-hidden="true"
-      />
-      <div className="menu-layout">
-        <div className="menu-copy">
-          <p className="menu-eyebrow">The Christmas Heist</p>
-          <h1 className="title">
-            <span className="title-top">Not So Merry</span>{' '}
-            <span className="title-bottom">Christmas</span>
-          </h1>
-          <p className="tagline">Steal the gift. Ruin Christmas.</p>
-          {controls()}
-          <p className="menu-facts">
-            4 PLAYERS &middot; 3 VS 1 &middot; 7 MINUTES
-          </p>
-        </div>
-        <img className="menu-vault" src={vault} alt="" aria-hidden="true" />
+      <div className="menu-artwork">
+        <img
+          className="menu-artwork-image"
+          src={factoryArtwork}
+          alt=""
+          aria-hidden="true"
+        />
+        <h1 className="visually-hidden">Not So Merry Christmas</h1>
+        <p className="visually-hidden">
+          The Christmas Heist. Steal the gift. Ruin Christmas. 4 PLAYERS
+          &middot; 3 VS 1 &middot; 7 MINUTES.
+        </p>
+      </div>
+      <div
+        className={`menu-controls ${
+          step === 'choose' ? 'menu-controls-choice' : 'menu-controls-panel'
+        }`}
+      >
+        {controls()}
       </div>
     </>
   );
