@@ -482,39 +482,166 @@ button.small {
   box-shadow: inset 0 0 0 3px #ffd966;
 }
 
-/* Static reference artwork with live, accessible React controls. */
+/*
+ * Main menu: decorative artwork behind real HTML. --s is one unit of the
+ * 1000 x 650 composition when it covers the viewport, anchored to the bottom.
+ */
 body:has(main.menu-screen) {
-  --menu-art-width: min(100vw, 80rem, 153.846vh);
-  --menu-art-height: min(65vw, 52rem, 100vh);
+  --s: max(0.1vw, 0.153846vh);
   padding: 0;
+  display: block;
 }
 body:has(main.menu-screen)::before,
 body:has(main.menu-screen)::after {
   content: none;
 }
 main.menu-screen {
-  position: relative;
-  width: var(--menu-art-width);
-  height: var(--menu-art-height);
-  padding: 0;
-  overflow: hidden;
-}
-.menu-artwork,
-.menu-artwork-image,
-.menu-controls {
-  position: absolute;
-  inset: 0;
-}
-.menu-artwork-image {
-  display: block;
   width: 100%;
-  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 4.5rem 1rem 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
 }
-.menu-controls {
+.menu-artwork {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
   pointer-events: none;
 }
-.menu-controls > * {
-  pointer-events: auto;
+.menu-artwork img {
+  position: absolute;
+  display: block;
+}
+.menu-wall {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+/* Hung from the top bar so no crop hides them. */
+.menu-lamps {
+  top: 3.75rem;
+  left: 0;
+  width: 100%;
+}
+.menu-conveyor {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: calc(250 * var(--s));
+}
+/* Width only, so the figure keeps its proportions at every size. */
+.menu-grinch {
+  left: max(0px, calc(50vw - 430 * var(--s)));
+  bottom: calc(12 * var(--s));
+  width: calc(194 * var(--s));
+  height: auto;
+}
+.menu-topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 4.5rem 0 1rem;
+  background: #101c22;
+  color: #a0aca5;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.menu-status {
+  color: #d98a83;
+  letter-spacing: 0;
+}
+.menu-status::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--alarm);
+}
+.menu-heading {
+  text-align: center;
+}
+.menu-screen .menu-heading .title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.5rem, min(3.2vw, 5.7vh), 3.75rem);
+}
+.menu-heading .tagline {
+  margin: 0;
+  font-size: clamp(0.8rem, 0.95vw, 1.15rem);
+}
+.menu-controls {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+}
+.menu-controls-panel .menu-step {
+  width: min(100%, 30rem);
+}
+.menu-controls-choice .menu {
+  width: min(100%, clamp(20rem, 29.6vw, 36rem));
+}
+.menu-controls-choice .menu button:not(.link) {
+  min-height: clamp(3.25rem, 8vh, 5.25rem);
+  font-size: clamp(1.1rem, 2vh, 1.5rem);
+}
+.menu button.link {
+  min-height: 2.75rem;
+}
+.menu button:not(.link):hover {
+  filter: brightness(1.25);
+  border-color: var(--text);
+}
+.menu button.link:hover {
+  color: var(--text);
+}
+.menu button.link:active {
+  color: var(--alarm);
+}
+/* One selection arrow: it follows the pointer, otherwise keyboard focus. */
+.menu button::before {
+  content: '\25B8' / '';
+  margin-right: 0.5em;
+  visibility: hidden;
+}
+.menu button:hover::before,
+.menu button:focus-visible::before {
+  visibility: visible;
+}
+.menu:has(button:hover) button:focus-visible:not(:hover)::before {
+  visibility: hidden;
+}
+.menu-operation {
+  position: fixed;
+  inset: auto 0 0.75rem;
+  z-index: -1;
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: #8b9c97;
+}
+main.menu-screen > [role='alert'] {
+  width: min(100%, 30rem);
+}
+main.menu-screen > [role='alert']:empty {
+  position: absolute;
+}
+main.menu-screen .error {
+  margin: 0;
 }
 .visually-hidden {
   position: absolute;
@@ -527,112 +654,31 @@ main.menu-screen {
   white-space: nowrap;
   border: 0;
 }
-.menu-controls-choice .menu {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: auto;
-  margin: 0;
-}
-.menu-controls-choice .menu button {
-  position: absolute;
-  left: 35.2%;
-  width: 29.6%;
-  min-height: 0;
-  height: 8.77%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: transparent;
-  box-shadow: none;
-}
-.menu-controls-choice .menu button:nth-child(1) { top: 42.46%; }
-.menu-controls-choice .menu button:nth-child(2) { top: 53.08%; }
-.menu-controls-choice .menu button:nth-child(3) {
-  top: 63.7%;
-  height: 6.15%;
-}
-.menu-controls-panel {
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-}
-.menu-controls-panel .menu-step {
-  width: min(100%, 30rem);
-  max-height: 100%;
-  overflow-y: auto;
-  text-align: left;
-}
 body:has(main.menu-screen) .audio-settings {
-  top: calc((100vh - var(--menu-art-height)) / 2 + 0.5rem);
-  right: calc((100vw - var(--menu-art-width)) / 2 + 0.5rem);
+  top: 0.5rem;
+  right: 0.5rem;
 }
+/* Phones and other tall screens: controls on top, the scene below them. */
 @media (max-width: 700px) {
-  body:has(main.menu-screen) {
-    align-content: start;
-  }
   main.menu-screen {
-    width: 100%;
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-    display: flex;
-    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 6rem;
+    padding-bottom: calc(24vh + 2rem);
   }
-  .menu-artwork {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    aspect-ratio: 1000 / 650;
+  .menu-conveyor {
+    height: 22vh;
   }
-  .menu-controls {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    padding: 1rem;
-    pointer-events: auto;
+  .menu-grinch {
+    left: 0;
+    bottom: 0.5rem;
+    width: min(42vw, 16vh);
   }
-  .menu-controls-choice .menu {
-    position: relative;
-    inset: auto;
-    display: grid;
-    gap: 0.75rem;
-    width: min(100%, 26rem);
-    margin: 0 auto;
+  .menu-topbar {
+    font-size: 0.65rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
-  .menu-controls-choice .menu button {
-    position: static;
-    width: 100%;
-    min-height: 2.75rem;
-    height: auto;
-    padding: 0.5rem 0.75rem;
-    border: 3px solid var(--gold);
-    background: var(--action);
-    color: var(--text);
-    box-shadow: 0 4px 0 #4a1c1d;
-  }
-  .menu-controls-choice .menu button.secondary {
-    border-color: var(--steel);
-    background: #14242a;
-    box-shadow: 0 4px 0 var(--shadow);
-  }
-  .menu-controls-choice .menu button.link {
-    width: auto;
-    justify-self: center;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--gold);
-    font-weight: 400;
-    text-decoration: underline;
-    text-underline-offset: 0.35em;
-  }
-  .menu-controls-panel .menu-step {
-    width: 100%;
-    max-height: none;
-  }
-  body:has(main.menu-screen) .audio-settings {
-    top: 0;
-    right: 0;
+  .menu-operation {
+    display: none;
   }
 }

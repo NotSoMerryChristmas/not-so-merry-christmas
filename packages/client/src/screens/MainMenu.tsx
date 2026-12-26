@@ -2,10 +2,12 @@ import { FOUR_PLAYER_RULES } from '@nsmc/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Pending } from '../room/store.js';
 
-const factoryArtwork = new URL(
-  './art/main-menu-factory-v3.svg',
-  import.meta.url,
-).href;
+// Decorative layers only: all text and controls on the menu are real HTML.
+const wallArtwork = new URL('./art/menu-wall.svg', import.meta.url).href;
+const lampsArtwork = new URL('./art/menu-lamps.svg', import.meta.url).href;
+const conveyorArtwork = new URL('./art/menu-conveyor.svg', import.meta.url)
+  .href;
+const grinchArtwork = new URL('./art/menu-grinch.svg', import.meta.url).href;
 
 export type MenuStep = 'choose' | 'host' | 'join' | 'help';
 
@@ -175,19 +177,28 @@ export function MainMenu(props: Props) {
   }
   return (
     <>
-      <div className="menu-artwork">
-        <img
-          className="menu-artwork-image"
-          src={factoryArtwork}
-          alt=""
-          aria-hidden="true"
-        />
-        <h1 className="visually-hidden">Not So Merry Christmas</h1>
-        <p className="visually-hidden">
-          The Christmas Heist. Steal the gift. Ruin Christmas. 4 PLAYERS
-          &middot; 3 VS 1 &middot; 7 MINUTES.
-        </p>
+      <div className="menu-artwork" aria-hidden="true">
+        <img className="menu-wall" src={wallArtwork} alt="" />
+        <img className="menu-lamps" src={lampsArtwork} alt="" />
+        <img className="menu-conveyor" src={conveyorArtwork} alt="" />
+        <img className="menu-grinch" src={grinchArtwork} alt="" />
       </div>
+      <div className="menu-topbar">
+        <span>North Pole / Sector 07</span>
+        <span className="menu-status">Security active</span>
+      </div>
+      <header
+        className={step === 'choose' ? 'menu-heading' : 'visually-hidden'}
+      >
+        <h1 className="title">
+          <span className="title-top">Not So Merry</span>{' '}
+          <span className="title-bottom">Christmas</span>
+        </h1>
+        <p className="tagline">Steal the gift. Ruin Christmas.</p>
+      </header>
+      <p className="visually-hidden">
+        The Christmas Heist. 4 PLAYERS &middot; 3 VS 1 &middot; 7 MINUTES.
+      </p>
       <div
         className={`menu-controls ${
           step === 'choose' ? 'menu-controls-choice' : 'menu-controls-panel'
@@ -195,6 +206,7 @@ export function MainMenu(props: Props) {
       >
         {controls()}
       </div>
+      <p className="menu-operation">Operation: Silent Night</p>
     </>
   );
 }

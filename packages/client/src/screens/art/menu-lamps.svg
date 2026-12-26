@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 66 1000 244">
+<defs>
+<radialGradient id="light">
+<stop stop-color="#e0bb72" stop-opacity=".19"/>
+<stop offset="1" stop-color="#e0bb72" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="150" cy="170" rx="150" ry="140" fill="url(#light)"/>
+<path d="M150 69V88" stroke="#101b20" stroke-width="4"/>
+<path d="M125 99L135 88H165L175 99Z" fill="#343a32"/>
+<rect x="130" y="99" width="40" height="7" fill="#b69a5f"/>
+<ellipse cx="500" cy="170" rx="150" ry="140" fill="url(#light)"/>
+<path d="M500 69V88" stroke="#101b20" stroke-width="4"/>
+<path d="M475 99L485 88H515L525 99Z" fill="#343a32"/>
+<rect x="480" y="99" width="40" height="7" fill="#b69a5f"/>
+<ellipse cx="850" cy="170" rx="150" ry="140" fill="url(#light)"/>
+<path d="M850 69V88" stroke="#101b20" stroke-width="4"/>
+<path d="M825 99L835 88H865L875 99Z" fill="#343a32"/>
+<rect x="830" y="99" width="40" height="7" fill="#b69a5f"/>
+</svg>
