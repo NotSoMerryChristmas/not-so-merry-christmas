@@ -214,6 +214,29 @@ test('mute clears accepted and unresolved action cues without losing membership'
   session.event({ type: 'match', payload: thief(1000) });
   expect(sink.play).not.toHaveBeenCalled();
 });
+
+test('mute invalidates an unresolved ACK but permits a later freshly confirmed action', async () => {
+  const { sink, session } = setup();
+  let accept!: (result: { ok: true }) => void;
+  const request = session.action(
+    'move',
+    () => new Promise((resolve) => (accept = resolve)),
+  );
+  // AudioControls cancels session confirmations when toggling mute.
+  session.cancelPending();
+  accept({ ok: true });
+  await request;
+  expect(sink.play).not.toHaveBeenCalled();
+  session.event({ type: 'match', payload: thief(1000) });
+  expect(sink.play).not.toHaveBeenCalled();
+
+  // Positive control: cancellation must not permanently silence new actions.
+  session.event({ type: 'match', payload: thief(0) });
+  await session.action('move', async () => ({ ok: true }));
+  expect(sink.play).not.toHaveBeenCalled();
+  session.event({ type: 'match', payload: thief(1000) });
+  expect(sink.play).toHaveBeenCalledExactlyOnceWith('boot');
+});
 test('decode completing after lifecycle reset cannot resurrect music or effects', async () => {
   const d = driver();
   const completions: Array<() => void> = [];
