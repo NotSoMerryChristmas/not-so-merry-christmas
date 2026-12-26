@@ -482,55 +482,157 @@ button.small {
   box-shadow: inset 0 0 0 3px #ffd966;
 }
 
-/* Final SVG menu composition; gameplay/lobby layouts keep their own sizing. */
+/* Static reference artwork with live, accessible React controls. */
+body:has(main.menu-screen) {
+  --menu-art-width: min(100vw, 80rem, 153.846vh);
+  --menu-art-height: min(65vw, 52rem, 100vh);
+  padding: 0;
+}
+body:has(main.menu-screen)::before,
+body:has(main.menu-screen)::after {
+  content: none;
+}
 main.menu-screen {
   position: relative;
-  width: min(100%, 80rem);
-  padding: 4rem 1rem 1rem;
+  width: var(--menu-art-width);
+  height: var(--menu-art-height);
+  padding: 0;
+  overflow: hidden;
 }
-.menu-lights {
-  position: fixed;
-  top: -0.75rem;
-  width: min(40vw, 27.5rem);
+.menu-artwork,
+.menu-artwork-image,
+.menu-controls {
+  position: absolute;
+  inset: 0;
+}
+.menu-artwork-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.menu-controls {
   pointer-events: none;
 }
-.menu-lights-left { left: 0; }
-.menu-lights-right { right: 0; }
-@media (max-width: 700px) {
-  .menu-lights { top: -0.4rem; }
+.menu-controls > * {
+  pointer-events: auto;
 }
-.menu-layout {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.menu-controls-choice .menu {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: auto;
+  margin: 0;
+}
+.menu-controls-choice .menu button {
+  position: absolute;
+  left: 35.2%;
+  width: 29.6%;
+  min-height: 0;
+  height: 8.77%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  box-shadow: none;
+}
+.menu-controls-choice .menu button:nth-child(1) { top: 42.46%; }
+.menu-controls-choice .menu button:nth-child(2) { top: 53.08%; }
+.menu-controls-choice .menu button:nth-child(3) {
+  top: 63.7%;
+  height: 6.15%;
+}
+.menu-controls-panel {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  align-items: center;
+  place-items: center;
+  padding: 1rem;
 }
-.menu-copy {
-  min-width: 0;
-  text-align: center;
+.menu-controls-panel .menu-step {
+  width: min(100%, 30rem);
+  max-height: 100%;
+  overflow-y: auto;
+  text-align: left;
 }
-.menu-eyebrow {
-  color: #c6aa75;
-  font-size: 0.9rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  margin: 0 0 1.25rem;
+body:has(main.menu-screen) .audio-settings {
+  top: calc((100vh - var(--menu-art-height)) / 2 + 0.5rem);
+  right: calc((100vw - var(--menu-art-width)) / 2 + 0.5rem);
 }
-.menu-screen .title {
-  font-size: clamp(1.25rem, 2.8vw, 2.5rem);
-}
-.menu-screen .title-top { font-size: 1.35em; letter-spacing: 0; }
-.menu-screen .title-bottom { font-size: 2em; letter-spacing: 0; }
-.menu-screen .tagline { margin: 1rem 0 2rem; letter-spacing: 0.15em; }
-.menu-screen .menu { width: min(100%, 26rem); }
-.menu-screen .menu-step { text-align: left; }
-.menu-vault { width: 100%; display: block; pointer-events: none; }
-.menu-facts { color: #a2b0b4; font-size: 0.8rem; margin: 1.5rem 0 0; }
 @media (max-width: 700px) {
-  main.menu-screen { padding: 3rem 0 0; }
-  .menu-layout { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
-  .menu-screen .title { font-size: clamp(1.1rem, 5vw, 2rem); }
-  .menu-eyebrow { font-size: 0.75rem; }
-  .menu-screen .tagline { font-size: 0.7rem; letter-spacing: 0.08em; }
-  .menu-vault { width: min(100%, 30rem); justify-self: center; }
+  body:has(main.menu-screen) {
+    align-content: start;
+  }
+  main.menu-screen {
+    width: 100%;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+  }
+  .menu-artwork {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    aspect-ratio: 1000 / 650;
+  }
+  .menu-controls {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    padding: 1rem;
+    pointer-events: auto;
+  }
+  .menu-controls-choice .menu {
+    position: relative;
+    inset: auto;
+    display: grid;
+    gap: 0.75rem;
+    width: min(100%, 26rem);
+    margin: 0 auto;
+  }
+  .menu-controls-choice .menu button {
+    position: static;
+    width: 100%;
+    min-height: 2.75rem;
+    height: auto;
+    padding: 0.5rem 0.75rem;
+    border: 3px solid var(--gold);
+    background: var(--action);
+    color: var(--text);
+    box-shadow: 0 4px 0 #4a1c1d;
+  }
+  .menu-controls-choice .menu button.secondary {
+    border-color: var(--steel);
+    background: #14242a;
+    box-shadow: 0 4px 0 var(--shadow);
+  }
+  .menu-controls-choice .menu button.link {
+    width: auto;
+    justify-self: center;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--gold);
+    font-weight: 400;
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+  .menu-controls-panel .menu-step {
+    width: 100%;
+    max-height: none;
+  }
+  body:has(main.menu-screen) .audio-settings {
+    top: 0;
+    right: 0;
+  }
 }

@@ -40,12 +40,28 @@ test('main menu offers choices first, with no exposed form', () => {
   expect(html).not.toContain('<input');
   expect(html).toContain('The Christmas Heist');
   expect(html).toContain('4 PLAYERS \u00b7 3 VS 1 \u00b7 7 MINUTES');
-  expect(html).toContain('class="menu-layout"');
-  expect(html).toMatch(/class="menu-vault"[^>]*alt=""[^>]*aria-hidden="true"/);
   expect(html).toMatch(
-    /class="menu-lights menu-lights-left"[^>]*alt=""[^>]*aria-hidden="true"/,
+    /class="menu-artwork-image"[^>]*alt=""[^>]*aria-hidden="true"/,
   );
+  expect(html).toContain('class="menu-controls menu-controls-choice"');
+  expect(html).toContain('class="visually-hidden">Not So Merry Christmas</h1>');
   expect(html.match(/<h1/g)).toHaveLength(1);
+});
+
+test('menu layout keeps responsive artwork, mobile actions and audio placement', () => {
+  const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  const mobileStart = styles.lastIndexOf('@media (max-width: 700px)');
+  expect(mobileStart).toBeGreaterThan(-1);
+  const mobileStyles = styles.slice(mobileStart);
+  expect(mobileStyles).toMatch(
+    /\.menu-artwork\s*\{[^}]*aspect-ratio:\s*1000\s*\/\s*650;/,
+  );
+  expect(mobileStyles).toMatch(
+    /\.menu-controls-choice \.menu button\s*\{[^}]*min-height:\s*2\.75rem;/,
+  );
+  expect(mobileStyles).toMatch(
+    /body:has\(main\.menu-screen\) \.audio-settings\s*\{[^}]*top:\s*0;[^}]*right:\s*0;/,
+  );
 });
 
 function menuHtml(step: MenuStep, pending: Pending = null) {
