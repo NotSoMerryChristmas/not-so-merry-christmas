@@ -124,6 +124,33 @@ nav {
 section > p {
   margin: 0;
 }
+.finished-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem);
+  align-items: center;
+  gap: 1rem;
+}
+.finished-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+.finished-copy > p {
+  margin: 0;
+}
+.finished-illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 40rem) {
+  .finished-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finished-illustration {
+    width: min(100%, 20rem);
+    justify-self: center;
+  }
+}
 .menu {
   width: min(100%, 20rem);
   margin: 0 auto;

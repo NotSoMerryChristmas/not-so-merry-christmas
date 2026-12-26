@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { LobbyState, MatchState } from '@nsmc/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
@@ -13,6 +15,19 @@ import { Finished } from './screens/Finished.js';
 import { Lobby } from './screens/Lobby.js';
 import { MainMenu, type MenuStep } from './screens/MainMenu.js';
 import { formatClock, Match, readiness } from './screens/Match.js';
+
+const heistVictory = new URL(
+  './screens/art/heist-victory-v2.svg',
+  import.meta.url,
+).href;
+const saboteurVictory = new URL(
+  './screens/art/saboteur-victory-v2.svg',
+  import.meta.url,
+).href;
+const styles = readFileSync(
+  fileURLToPath(new URL('./styles.css', import.meta.url)),
+  'utf8',
+);
 
 test('main menu offers choices first, with no exposed form', () => {
   const store = createRoomStore(createMockRoomClient());
@@ -380,18 +395,53 @@ test('navigator gets local planning tools', () => {
   );
 });
 
-test('result screen tells each side the outcome', () => {
-  const result = {
+test('result screen selects decorative art from the authoritative winner', () => {
+  const heistResult = {
+    matchId: 'm1',
+    winner: 'heist',
+    reason: 'gift_reached',
+  } as const;
+  const saboteurResult = {
     matchId: 'm1',
     winner: 'saboteur',
     reason: 'time_expired',
   } as const;
-  const props = { result, leaving: false, onLeave: () => {} };
+  const props = { leaving: false, onLeave: () => {} };
+  const heistHtml = renderToStaticMarkup(
+    <Finished {...props} result={heistResult} role="thief" />,
+  );
+  const saboteurHtml = renderToStaticMarkup(
+    <Finished {...props} result={saboteurResult} role="saboteur" />,
+  );
+
+  expect(heistHtml).toContain('You won!');
+  expect(heistHtml).toContain(
+    'The Thief reached the golden gift. The heist team wins.',
+  );
+  expect(heistHtml).toContain(`src="${heistVictory}"`);
+  expect(heistHtml).not.toContain(`src="${saboteurVictory}"`);
+  expect(heistHtml).toMatch(/<img[^>]*alt=""[^>]*aria-hidden="true"/);
+  expect(saboteurHtml).toContain('You won!');
+  expect(saboteurHtml).toContain('Time ran out. The Saboteur wins.');
+  expect(saboteurHtml).toContain(`src="${saboteurVictory}"`);
+  expect(saboteurHtml).not.toContain(`src="${heistVictory}"`);
+  expect(saboteurHtml).toMatch(/<img[^>]*alt=""[^>]*aria-hidden="true"/);
+  expect(heistHtml.indexOf('finished-copy')).toBeLessThan(
+    heistHtml.indexOf('finished-illustration'),
+  );
   expect(
-    renderToStaticMarkup(<Finished {...props} role="saboteur" />),
-  ).toContain('You won!');
-  expect(renderToStaticMarkup(<Finished {...props} role="thief" />)).toContain(
-    'You lost',
+    renderToStaticMarkup(
+      <Finished {...props} result={heistResult} role="saboteur" />,
+    ),
+  ).toContain('You lost');
+});
+
+test('result artwork switches to a single-column stack at mobile widths', () => {
+  expect(styles).toMatch(
+    /\.finished-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(8rem,\s*11rem\)/,
+  );
+  expect(styles).toMatch(
+    /@media\s*\(max-width:\s*40rem\)\s*\{[\s\S]*?\.finished-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/,
   );
 });
 
