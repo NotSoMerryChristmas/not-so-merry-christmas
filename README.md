@@ -12,8 +12,9 @@ nearby corridors, the Navigator guides by voice, and the Operator warns about
 traps. The Saboteur sees the chase and tries to run out the clock.
 
 Top-down pixel art and real-time square-grid movement support a game about
-communication under pressure. The hackathon scope is **four-player 3v1 only**;
-Watcher, guards and five-player mode are post-hackathon possibilities.
+communication under pressure. The current release supports **four-player 3v1**
+matches. Potential future enhancements include five-player support, additional
+roles and guard mechanics.
 
 ## How the heist works
 
@@ -21,7 +22,7 @@ Roles are assigned randomly when the host starts a room with exactly four player
 Use external voice communication: there is no in-game chat, account system or
 reconnect recovery.
 
-| Role          | Authorized information                                                                                | Current controls and remaining work                                                                                                                            |
+| Role          | Authorized information                                                                                | Controls                                                                                                                                                       |
 | ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Thief**     | Immediate 3×3 terrain and local wall motifs, no traps, global map, coordinates or exploration history | Arrow keys, WASD, on-screen direction buttons or an adjacent walkable canvas tile; one cardinal tile per accepted move, initially a 1-second cooldown          |
 | **Navigator** | Full static maze and gift location; no automatic Thief position, traps or live door lock states       | Guide the Thief by voice. Guess and Path buttons place a private marker and route on your own map; Clear guess/path remove them. Nothing is sent to the server |
@@ -86,9 +87,9 @@ verification records are in the [Developer Guide](docs/DEVELOPER_GUIDE.md).
 
 ## Current implementation status
 
-The four-player hackathon build is deployed on Render Free. Local four-session
-playtesting, automated regressions and owner-confirmed live multiplayer smoke
-support this submission. Four distinct human testers, detailed deployed network
+The four-player release is deployed on Render Free. Verification includes local
+four-session playtesting, automated regressions and a live multiplayer smoke
+test confirmed by the project owner. Four distinct human testers, detailed deployed network
 inspection and 8/12-player load tests are not verified. Rooms are in memory;
 free hosting can sleep or restart, and reconnect recovery is not supported.
 See [multiplayer verification](docs/MULTIPLAYER_TESTING.md) and the
